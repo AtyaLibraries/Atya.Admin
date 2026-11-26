@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/Atya.Admin.DemoHost/Atya.Admin.DemoHost.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Atya.Admin.AspNetCore/Atya.Admin.AspNetCore.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Atya.Admin.Tests/Atya.Admin.Tests.csproj" />
+  </Folder>
+</Solution>

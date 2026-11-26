@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore Atya.Admin.slnx
+
+      - name: Build
+        run: dotnet build Atya.Admin.slnx -c Release --no-restore
+
+      # Integration tests start PostgreSQL in Docker (available on ubuntu-latest).
+      - name: Test
+        run: dotnet test --solution Atya.Admin.slnx -c Release --no-build

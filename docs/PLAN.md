@@ -1,0 +1,38 @@
+# Atya.Admin — MVP plan
+
+Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture proposal (private artifact).
+
+## Decisions
+
+- **New projects only.** No integration into existing applications.
+- **No `dotnet new` template** until Atya roadmap items ATYA-075 and ATYA-153 are done.
+- **Name:** `Atya.Admin`; packages `Atya.Admin.*`.
+- **Shape:** each module is its own library project; `samples/Atya.Admin.DemoHost` uses them. NuGet/npm packaging only in Step 7.
+- **Auth:** ASP.NET Core Identity owned by the platform, cookie login. First admin comes from configuration; no default password.
+- **Database:** PostgreSQL, **one schema per module that owns tables** (`identity`, `settings`, ...). Users and Roles modules change data only through Identity APIs. Migrations auto-apply in Development only; Production gets a reviewed script.
+- **UI:** React + TypeScript + Vite, styled only with the **Arcline** design system tokens (`DesignSystem/design-system/tokens/tokens.css` is the source of truth; synced one way). Plain CSS on `var(--token)`, Radix primitives for accessible overlays, `lucide-react` icons, bundled Chakra Petch / JetBrains Mono fonts.
+- **Target:** `net10.0` (LTS). Package line stays on 10.x (EF Core / Npgsql 11 require net11).
+- **Reuse Atya packages:** Web.HealthChecks, Results, ProblemDetails, Validation, Pagination, BackgroundServices.
+- **MVP modules:** Users + roles/permissions, Settings. Later: audit log, dashboard, notifications.
+- **Implementation:** Claude, in-session, one step at a time, shown running before the next step.
+
+## Steps
+
+| Step | What you see | Done when |
+|---|---|---|
+| **0. Repo and skeleton** | Private repo, demo app reports `Postgres: connected` | Builds and tests pass in CI; this plan is committed |
+| **1. Shell and login** | Arcline layout (sidebar, top bar, dark/light, density), login page, logout, empty home after sign-in; first admin from configuration | Login works at `/admin`; every other admin page and API refuses anonymous users |
+| **2. Module system** | Sidebar built from what installed modules declare; small "System" module listing modules and version | A module adds a page and menu item without core changes; startup fails clearly on duplicate module ids or clashing routes |
+| **3. Permissions** | Pages and buttons appear only for users allowed to use them | Every admin API checks its permission server-side; tests prove 403 without it |
+| **4. Users module** | User list with search, sorting, paging; create, edit, disable/enable, reset password | Reusable table and form components with loading/empty/error states; tested on real Postgres |
+| **5. Roles and permissions module** | Manage roles, permission grants per role, role assignment | Cannot grant a permission you don't hold; last super-admin protected; covered by tests |
+| **6. Settings module** | Settings page grouped by module, typed and validated values, change history | Modules contribute their own settings; data in the `settings` schema; secrets are never settings |
+| **7. Hardening and "new project" proof** | Security headers, login rate limiting and lockout, end-to-end browser tests; packages built to a local feed and used by a brand-new app | A fresh app gets a working admin in a few README steps |
+
+After the MVP: audit log → dashboard + notifications → template (after ATYA-075 / ATYA-153).
+
+## Notes
+
+- Never paste the Postgres connection string into chat or commit it; use `dotnet user-secrets`.
+- Arcline was derived from HUD screenshots but excludes HUD's protected assets. Before any public or commercial release, review that the look is clearly its own.
+- Private repo on the GitHub Free plan has limited Actions minutes: CI runs build and tests only.
