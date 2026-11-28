@@ -14,7 +14,7 @@ public sealed class PostgresConnectivityTests : IAsyncLifetime
     {
         try
         {
-            container = new PostgreSqlBuilder("postgres:17-alpine").Build();
+            container = new PostgreSqlBuilder("postgres:19-alpine").Build();
             await container.StartAsync(TestContext.Current.CancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -44,6 +44,6 @@ public sealed class PostgresConnectivityTests : IAsyncLifetime
         string statusPage = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
 
         ready.StatusCode.Should().Be(HttpStatusCode.OK);
-        statusPage.Should().Contain("Postgres: connected (PostgreSQL 17");
+        statusPage.Should().Contain("Postgres: connected (PostgreSQL 19");
     }
 }
