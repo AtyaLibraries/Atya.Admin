@@ -7,6 +7,10 @@ builder.Services.AddAtyaAdmin();
 
 WebApplication app = builder.Build();
 
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapStaticAssets();
 app.MapAtyaAdmin();
 
 // Development-only status page; it reveals the database server version, so it is never mapped elsewhere.
@@ -21,7 +25,7 @@ if (app.Environment.IsDevelopment())
             ? $"connected (PostgreSQL {postgres.Data["serverVersion"]})"
             : $"NOT reachable: {postgres.Exception?.Message ?? postgres.Description}";
 
-        return Results.Text($"Atya.Admin demo host{Environment.NewLine}Postgres: {status}{Environment.NewLine}");
+        return Results.Text($"Atya.Admin demo host{Environment.NewLine}Postgres: {status}{Environment.NewLine}Admin UI: /admin{Environment.NewLine}");
     });
 }
 

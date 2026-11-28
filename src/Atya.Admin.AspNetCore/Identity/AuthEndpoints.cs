@@ -1,0 +1,89 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Routing;
+
+namespace Atya.Admin.Identity;
+
+/// <summary>Sign-in request.</summary>
+public sealed record LoginRequest(string? Email, string? Password, bool RememberMe = false);
+
+/// <summary>The signed-in user.</summary>
+public sealed record CurrentUserResponse(Guid Id, string Email, string DisplayName);
+
+/// <summary>
+/// <c>/api/admin/auth</c>: login, logout and the current session.
+/// </summary>
+internal static class AuthEndpoints
+{
+    private const string InvalidCredentials = "Invalid email or password.";
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        RouteGroupBuilder auth = api.MapGroup("/auth");
+
+        auth.MapPost("/login", LoginAsync).AllowAnonymous();
+        auth.MapPost("/logout", LogoutAsync);
+        auth.MapGet("/me", MeAsync);
+    }
+
+    internal static async Task<Results<Ok<CurrentUserResponse>, ValidationProblem, ProblemHttpResult>> LoginAsync(
+        LoginRequest request,
+        UserManager<AdminUser> users,
+        SignInManager<AdminUser> signIn)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(request.Email))
+        {
+            errors["email"] = ["Enter your email."];
+        }
+
+        if (string.IsNullOrEmpty(request.Password))
+        {
+            errors["password"] = ["Enter your password."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return TypedResults.ValidationProblem(errors);
+        }
+
+        AdminUser? user = await users.FindByEmailAsync(request.Email!).ConfigureAwait(false);
+        if (user is null)
+        {
+            return Unauthorized(InvalidCredentials);
+        }
+
+        SignInResult result = await signIn.PasswordSignInAsync(user, request.Password!, request.RememberMe, lockoutOnFailure: true)
+            .ConfigureAwait(false);
+
+        if (result.IsLockedOut)
+        {
+            return Unauthorized("This account is locked after too many failed attempts. Try again later.");
+        }
+
+        return result.Succeeded ? TypedResults.Ok(ToResponse(user)) : Unauthorized(InvalidCredentials);
+    }
+
+    internal static async Task<NoContent> LogoutAsync(SignInManager<AdminUser> signIn)
+    {
+        await signIn.SignOutAsync().ConfigureAwait(false);
+        return TypedResults.NoContent();
+    }
+
+    internal static async Task<Results<Ok<CurrentUserResponse>, UnauthorizedHttpResult>> MeAsync(
+        ClaimsPrincipal principal,
+        UserManager<AdminUser> users)
+    {
+        AdminUser? user = await users.GetUserAsync(principal).ConfigureAwait(false);
+        return user is null ? TypedResults.Unauthorized() : TypedResults.Ok(ToResponse(user));
+    }
+
+    private static CurrentUserResponse ToResponse(AdminUser user) =>
+        new(user.Id, user.Email ?? string.Empty, user.DisplayName ?? user.Email ?? string.Empty);
+
+    private static ProblemHttpResult Unauthorized(string detail) =>
+        TypedResults.Problem(detail: detail, statusCode: StatusCodes.Status401Unauthorized, title: "Sign-in failed");
+}

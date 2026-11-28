@@ -17,9 +17,22 @@ concurrency:
 jobs:
   build-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/admin/package-lock.json
+
+      # Typecheck + build the admin UI into src/Atya.Admin.Ui/wwwroot.
+      - name: Build admin UI
+        working-directory: frontend/admin
+        run: |
+          npm ci --ignore-scripts
+          npm run build
 
       - uses: actions/setup-dotnet@v4
         with:

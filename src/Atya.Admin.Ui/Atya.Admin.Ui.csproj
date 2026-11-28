@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!--
+    Ships the prebuilt admin UI as static web assets served under /admin.
+    wwwroot is produced by `npm run build` in frontend/admin and is not committed.
+  -->
+  <PropertyGroup>
+    <Description>Prebuilt admin UI of the Atya Admin platform.</Description>
+    <StaticWebAssetBasePath>admin</StaticWebAssetBasePath>
+  </PropertyGroup>
+
+</Project>

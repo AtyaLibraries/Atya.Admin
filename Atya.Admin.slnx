@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Atya.Admin.AspNetCore/Atya.Admin.AspNetCore.csproj" />
+    <Project Path="src/Atya.Admin.Ui/Atya.Admin.Ui.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Atya.Admin.Tests/Atya.Admin.Tests.csproj" />

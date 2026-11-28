@@ -490,3 +490,6 @@ $RECYCLE.BIN/
 node_modules/
 dist/
 *.local
+
+# Built admin UI (from frontend/admin)
+src/Atya.Admin.Ui/wwwroot/

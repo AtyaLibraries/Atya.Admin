@@ -20,3 +20,7 @@ dotnet_sort_system_directives_first = true
 dotnet_diagnostic.CA1707.severity = none
 # Tests run without a SynchronizationContext.
 dotnet_diagnostic.CA2007.severity = none
+
+[**/Migrations/*.cs]
+# EF Core generated code.
+generated_code = true

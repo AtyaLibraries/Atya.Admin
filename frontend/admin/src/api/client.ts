@@ -1,0 +1,63 @@
+/** RFC 9457 problem details as returned by the admin API. */
+export interface ProblemDetails {
+  title?: string;
+  detail?: string;
+  status?: number;
+  errors?: Record<string, string[]>;
+}
+
+/** A failed API call. `status` is 0 when the server could not be reached. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly problem: ProblemDetails;
+
+  constructor(status: number, problem: ProblemDetails) {
+    super(problem.detail ?? problem.title ?? `Request failed (${status})`);
+    this.status = status;
+    this.problem = problem;
+  }
+}
+
+const API_PREFIX = "/api/admin";
+
+/**
+ * Calls the admin API with the session cookie.
+ * State-changing requests carry the X-Atya-Admin header the server requires (CSRF protection).
+ */
+export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const method = init.method ?? "GET";
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (method !== "GET") {
+    headers["X-Atya-Admin"] = "1";
+  }
+  if (init.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(API_PREFIX + path, {
+      method,
+      headers,
+      credentials: "same-origin",
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    });
+  } catch {
+    throw new ApiError(0, { title: "Server unreachable", detail: "Could not reach the server. Check your connection and try again." });
+  }
+
+  if (!response.ok) {
+    const problem = await readProblem(response);
+    throw new ApiError(response.status, problem);
+  }
+
+  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+}
+
+async function readProblem(response: Response): Promise<ProblemDetails> {
+  try {
+    return (await response.json()) as ProblemDetails;
+  } catch {
+    return { status: response.status, title: response.statusText };
+  }
+}
