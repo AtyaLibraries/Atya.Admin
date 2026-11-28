@@ -62,8 +62,14 @@ public sealed class AuthEndpointTests(PostgresFixture postgres)
 
         wrongPassword.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         unknownEmail.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        (await wrongPassword.Content.ReadAsStringAsync(Ct)).Should().Be(await unknownEmail.Content.ReadAsStringAsync(Ct));
+        // Same problem fields; only the per-request traceId may differ.
+        ProblemFields? a = await wrongPassword.Content.ReadFromJsonAsync<ProblemFields>(Ct);
+        ProblemFields? b = await unknownEmail.Content.ReadFromJsonAsync<ProblemFields>(Ct);
+        a.Should().Be(b);
+        a!.Detail.Should().Be("Invalid email or password.");
     }
+
+    private sealed record ProblemFields(string? Type, string? Title, int? Status, string? Detail);
 
     [Fact]
     public async Task Account_locks_after_five_failed_attempts()
