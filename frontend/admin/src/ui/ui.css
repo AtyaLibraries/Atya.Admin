@@ -107,3 +107,23 @@
 }
 .ar-empty__icon svg { width: var(--icon-xl); height: var(--icon-xl); }
 .ar-empty__title { font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+
+/* ── Table (table.basic) ── */
+.ar-table-wrap { overflow-x: auto; margin: calc(var(--density-card-p) * -1); }
+.ar-table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
+.ar-table th {
+  height: var(--density-row-h); padding: 0 var(--density-cell-px);
+  text-align: left; white-space: nowrap;
+  font-size: var(--fs-2xs); font-weight: var(--fw-semibold); letter-spacing: var(--ls-wider); text-transform: uppercase;
+  color: var(--table-header-fg); border-bottom: var(--border-thin) solid var(--color-border-default);
+}
+.ar-table td { height: var(--density-row-h); padding: 0 var(--density-cell-px); border-bottom: var(--border-thin) solid var(--table-row-border); }
+.ar-table tbody tr:last-child td { border-bottom: none; }
+.ar-table tbody tr:hover { background: var(--table-row-hover-bg); }
+.ar-table__num { text-align: right; font-variant-numeric: tabular-nums; }
+.ar-table code, .ar-facts code { font-size: var(--fs-sm); color: var(--color-text-secondary); }
+
+/* ── Facts (definition list) ── */
+.ar-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-16) * 3), 1fr)); gap: var(--space-4) var(--space-6); margin: 0; }
+.ar-facts dt { font-size: var(--fs-2xs); font-weight: var(--fw-semibold); letter-spacing: var(--ls-wider); text-transform: uppercase; color: var(--color-text-muted); }
+.ar-facts dd { margin: var(--space-1) 0 0; }

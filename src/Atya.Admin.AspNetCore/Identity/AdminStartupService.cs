@@ -1,4 +1,6 @@
+using Atya.Admin.Modules;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -22,6 +24,12 @@ internal sealed partial class AdminStartupService(
     {
         AdminOptions settings = options.Value;
         await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+
+        // ADM0006: all endpoints are mapped by now; fail before the server accepts requests.
+        if (scope.ServiceProvider.GetService<EndpointDataSource>() is { } endpoints)
+        {
+            AdminEndpointValidator.Validate(endpoints, AdminEndpointRouteBuilderExtensions.ApiPrefix);
+        }
 
         if (settings.Database.ApplyMigrationsOnStartup ?? environment.IsDevelopment())
         {

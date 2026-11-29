@@ -1,0 +1,63 @@
+namespace Atya.Admin.Modules;
+
+/// <summary>
+/// The admin platform is configured incorrectly. <see cref="ErrorId"/> identifies the rule (for example <c>ADM0002</c>).
+/// </summary>
+public sealed class AdminConfigurationException : Exception
+{
+    /// <summary>Creates the exception.</summary>
+    public AdminConfigurationException()
+        : this("ADM0000", "The admin platform is configured incorrectly.")
+    {
+    }
+
+    /// <summary>Creates the exception.</summary>
+    /// <param name="message">The message.</param>
+    public AdminConfigurationException(string message)
+        : this("ADM0000", message)
+    {
+    }
+
+    /// <summary>Creates the exception.</summary>
+    /// <param name="message">The message.</param>
+    /// <param name="innerException">The cause.</param>
+    public AdminConfigurationException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+        ErrorId = "ADM0000";
+    }
+
+    /// <summary>Creates the exception.</summary>
+    /// <param name="errorId">The rule id, for example <c>ADM0002</c>.</param>
+    /// <param name="message">What is wrong and how to fix it.</param>
+    public AdminConfigurationException(string errorId, string message)
+        : base($"{errorId}: {message}")
+    {
+        ErrorId = errorId;
+    }
+
+    /// <summary>Gets the rule id.</summary>
+    public string ErrorId { get; }
+}
+
+/// <summary>Error ids raised at startup.</summary>
+public static class AdminErrorIds
+{
+    /// <summary>Module id is not kebab-case.</summary>
+    public const string InvalidModuleId = "ADM0001";
+
+    /// <summary>Two modules share an id.</summary>
+    public const string DuplicateModuleId = "ADM0002";
+
+    /// <summary>A required module is not registered.</summary>
+    public const string MissingDependency = "ADM0003";
+
+    /// <summary>Modules depend on each other in a cycle.</summary>
+    public const string DependencyCycle = "ADM0004";
+
+    /// <summary>Two navigation items share an id.</summary>
+    public const string DuplicateNavigationId = "ADM0005";
+
+    /// <summary>Two admin endpoints clash, or a host endpoint is mapped under the admin API prefix.</summary>
+    public const string RouteConflict = "ADM0006";
+}

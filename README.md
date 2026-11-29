@@ -2,13 +2,14 @@
 
 A modular admin platform for new ASP.NET Core 10 applications: React admin UI (Arcline design system), ASP.NET Core Identity login, PostgreSQL with one schema per module.
 
-> Status: **Step 1 — shell and login.** Plan: [docs/PLAN.md](docs/PLAN.md) · Board: [Atya.Admin project](https://github.com/orgs/AtyaLibraries/projects/7)
+> Status: **Step 2 — module system.** Plan: [docs/PLAN.md](docs/PLAN.md) · Board: [Atya.Admin project](https://github.com/orgs/AtyaLibraries/projects/7)
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
 | `src/Atya.Admin.AspNetCore` | Core runtime: `AddAtyaAdmin()` / `MapAtyaAdmin()`, Identity (schema `identity`), auth API |
+| `src/Atya.Admin.SystemInfo` | Example module `system`: System page and `/api/admin/system/info` |
 | `src/Atya.Admin.Ui` | Ships the built admin UI as static web assets under `/admin` |
 | `frontend/admin` | Admin UI source: React + TypeScript + Vite, Arcline tokens |
 | `samples/Atya.Admin.DemoHost` | Demo web app that uses the platform |
@@ -47,6 +48,42 @@ Requirements: .NET 10 SDK, Node 24, a PostgreSQL database. Docker is needed only
    ```
 
 Health probes: `/health`, `/health/live`, `/health/ready`. In Development, <http://localhost:5180/> shows the database status.
+
+## Writing a module
+
+A module is one class. Register it explicitly; nothing is discovered by scanning.
+
+```csharp
+public sealed class OrdersModule : IAdminModule
+{
+    public AdminModuleDescriptor Descriptor { get; } = new("orders", "Orders");   // id: kebab-case, unique
+
+    public void ConfigureServices(IServiceCollection services) =>
+        services.AddScoped<OrderService>();
+
+    public void Contribute(IAdminContributions contributions) =>
+        contributions.Navigation(new NavigationItem("orders.list", "Orders", "/orders", Icon: "shopping-cart", Group: "Sales"));
+
+    // group = /api/admin/orders, already requires a signed-in administrator
+    public void MapEndpoints(RouteGroupBuilder group) =>
+        group.MapGet("/", (OrderService orders) => orders.ListAsync());
+}
+
+builder.Services.AddAtyaAdmin(admin => admin.AddModule<OrdersModule>());
+```
+
+UI side: add `frontend/admin/src/modules/orders/index.ts` with `defineAdminModule({ id: "orders", routes: [{ path: "/orders", component: OrdersPage }] })` and list it in `src/modules/registry.ts`. The page is shown only when the server reports the module.
+
+Startup fails with a coded error when the module set is wrong:
+
+| Id | Meaning |
+|---|---|
+| ADM0001 | Module id is not kebab-case |
+| ADM0002 | Two modules share an id |
+| ADM0003 | A required module is not registered |
+| ADM0004 | Modules depend on each other in a cycle |
+| ADM0005 | Two navigation items share an id |
+| ADM0006 | Two admin endpoints clash, or a host endpoint is under `/api/admin` |
 
 ## Design tokens
 

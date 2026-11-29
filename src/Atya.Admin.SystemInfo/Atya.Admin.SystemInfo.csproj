@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Atya.Admin.SystemInfo</RootNamespace>
+    <Description>System module of the Atya Admin platform: platform version, runtime and installed modules.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <!-- Uses only the public contracts of the core, like any third-party module would. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Atya.Admin.AspNetCore\Atya.Admin.AspNetCore.csproj" />
+  </ItemGroup>
+
+</Project>

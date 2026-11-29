@@ -1,0 +1,54 @@
+using System.Reflection;
+
+namespace Atya.Admin.Modules;
+
+/// <summary>
+/// Read-only view of everything registered with the admin platform. Built once at startup.
+/// </summary>
+public interface IAdminManifest
+{
+    /// <summary>Gets the platform version.</summary>
+    string PlatformVersion { get; }
+
+    /// <summary>Gets the registered modules in dependency order.</summary>
+    IReadOnlyList<AdminModuleInfo> Modules { get; }
+
+    /// <summary>Gets the sidebar items, sorted by group, order and label.</summary>
+    IReadOnlyList<NavigationItem> Navigation { get; }
+}
+
+/// <summary>
+/// A registered module.
+/// </summary>
+/// <param name="Id">Module id.</param>
+/// <param name="DisplayName">Display name.</param>
+/// <param name="Version">Version of the module's assembly.</param>
+/// <param name="Dependencies">Ids of required modules.</param>
+public sealed record AdminModuleInfo(string Id, string DisplayName, string Version, IReadOnlyList<string> Dependencies);
+
+internal sealed class AdminManifest(
+    IReadOnlyList<IAdminModule> modules,
+    IReadOnlyList<AdminModuleInfo> moduleInfos,
+    IReadOnlyList<NavigationItem> navigation) : IAdminManifest
+{
+    public string PlatformVersion { get; } = VersionOf(typeof(AdminManifest).Assembly);
+
+    public IReadOnlyList<AdminModuleInfo> Modules => moduleInfos;
+
+    public IReadOnlyList<NavigationItem> Navigation => navigation;
+
+    /// <summary>Module instances in dependency order, for endpoint mapping.</summary>
+    internal IReadOnlyList<IAdminModule> ModuleInstances => modules;
+
+    internal static string VersionOf(Assembly assembly)
+    {
+        string? informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(informational))
+        {
+            int plus = informational.IndexOf('+', StringComparison.Ordinal);
+            return plus > 0 ? informational[..plus] : informational;
+        }
+
+        return assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+    }
+}

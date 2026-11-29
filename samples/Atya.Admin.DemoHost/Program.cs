@@ -1,9 +1,11 @@
 using Atya.Admin;
+using Atya.Admin.SystemInfo;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddAtyaAdmin();
+builder.Services.AddAtyaAdmin(admin => admin
+    .AddModule<SystemInfoModule>());
 
 WebApplication app = builder.Build();
 

@@ -1,9 +1,20 @@
 import { createBrowserRouter } from "react-router";
 import { RequireAuth } from "./auth/RequireAuth";
+import { ManifestProvider } from "./manifest/ManifestContext";
+import { ModuleGate } from "./modules/ModuleGate";
+import { uiModules } from "./modules/registry";
 import { AppLayout } from "./shell/AppLayout";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+
+// Every UI module page, gated: it renders only if the server reports the module as installed.
+const moduleRoutes = uiModules.flatMap((module) =>
+  module.routes.map((route) => ({
+    path: route.path.replace(/^\//, ""),
+    element: <ModuleGate moduleId={module.id} component={route.component} />,
+  })),
+);
 
 export const router = createBrowserRouter(
   [
@@ -12,13 +23,12 @@ export const router = createBrowserRouter(
       path: "/",
       element: (
         <RequireAuth>
-          <AppLayout />
+          <ManifestProvider>
+            <AppLayout />
+          </ManifestProvider>
         </RequireAuth>
       ),
-      children: [
-        { index: true, element: <HomePage /> },
-        { path: "*", element: <NotFoundPage /> },
-      ],
+      children: [{ index: true, element: <HomePage /> }, ...moduleRoutes, { path: "*", element: <NotFoundPage /> }],
     },
   ],
   { basename: "/admin" },

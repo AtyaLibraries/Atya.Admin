@@ -1,4 +1,5 @@
 using Atya.Admin.Identity;
+using Atya.Admin.Modules;
 using Atya.Web.HealthChecks;
 using Atya.Web.HealthChecks.Extensions;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -25,14 +26,23 @@ public static class AdminServiceCollectionExtensions
     /// cookie sign-in and the standard health checks.
     /// </summary>
     /// <param name="services">The service collection.</param>
+    /// <param name="configure">Chooses the modules, for example <c>admin =&gt; admin.AddModule&lt;SystemInfoModule&gt;()</c>.</param>
     /// <param name="connectionStringName">The name of the connection string under <c>ConnectionStrings</c>.</param>
     /// <returns>The same service collection.</returns>
+    /// <exception cref="AdminConfigurationException">The module set is invalid (ADM0001–ADM0005).</exception>
     public static IServiceCollection AddAtyaAdmin(
         this IServiceCollection services,
+        Action<AdminBuilder>? configure = null,
         string connectionStringName = AdminDatabaseOptions.DefaultConnectionStringName)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionStringName);
+
+        var builder = new AdminBuilder(services);
+        configure?.Invoke(builder);
+        AdminManifest manifest = builder.Build();
+        services.AddSingleton(manifest);
+        services.AddSingleton<IAdminManifest>(manifest);
 
         services.AddOptions<AdminOptions>().BindConfiguration(AdminOptions.SectionName);
         AddDatabase(services, connectionStringName);

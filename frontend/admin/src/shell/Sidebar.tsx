@@ -1,35 +1,38 @@
 import { NavLink } from "react-router";
-import { House, type LucideIcon } from "lucide-react";
+import { useManifest, type NavigationItem } from "../manifest/ManifestContext";
+import { iconFor } from "./icons";
 
-interface NavItem {
-  to: string;
-  label: string;
-  icon: LucideIcon;
-}
+// Home belongs to the shell itself, not to a module.
+const home: NavigationItem = { id: "shell.home", label: "Home", route: "/", icon: "house", group: "General", order: -1000 };
 
-interface NavGroup {
-  label: string;
-  items: NavItem[];
-}
-
-// Step 1: static navigation. Step 2 builds this from the modules the server reports.
-const groups: NavGroup[] = [{ label: "General", items: [{ to: "/", label: "Home", icon: House }] }];
-
+/** Sidebar built from the navigation items the server reports (already sorted by group, order, label). */
 export function Sidebar() {
+  const { navigation } = useManifest();
+
+  const groups = new Map<string, NavigationItem[]>();
+  for (const item of [home, ...navigation]) {
+    const list = groups.get(item.group) ?? [];
+    list.push(item);
+    groups.set(item.group, list);
+  }
+
   return (
     <nav className="ar-sidebar" aria-label="Main">
-      {groups.map((group) => (
-        <div key={group.label} className="ar-nav-group">
-          <p className="ar-nav-group__label">{group.label}</p>
+      {[...groups].map(([group, items]) => (
+        <div key={group} className="ar-nav-group">
+          <p className="ar-nav-group__label">{group}</p>
           <ul className="ar-nav-list">
-            {group.items.map(({ to, label, icon: Icon }) => (
-              <li key={to}>
-                <NavLink to={to} end className="ar-nav-item">
-                  <Icon className="ar-nav-item__icon" aria-hidden="true" />
-                  <span>{label}</span>
-                </NavLink>
-              </li>
-            ))}
+            {items.map((item) => {
+              const Icon = iconFor(item.icon);
+              return (
+                <li key={item.id}>
+                  <NavLink to={item.route} end={item.route === "/"} className="ar-nav-item">
+                    <Icon className="ar-nav-item__icon" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ))}

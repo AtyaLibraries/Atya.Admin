@@ -1,8 +1,10 @@
 using Atya.Admin.Identity;
+using Atya.Admin.Modules;
 using Atya.Web.HealthChecks.Extensions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Atya.Admin;
 
@@ -18,8 +20,8 @@ public static class AdminEndpointRouteBuilderExtensions
     public const string UiPath = "/admin";
 
     /// <summary>
-    /// Maps the health endpoints, the admin API under <c>/api/admin</c> (authenticated by default)
-    /// and the admin UI under <c>/admin</c> with a deep-link fallback to its <c>index.html</c>.
+    /// Maps the health endpoints, the admin API under <c>/api/admin</c> (authenticated by default),
+    /// one route group per module (<c>/api/admin/{moduleId}</c>) and the admin UI under <c>/admin</c>.
     /// </summary>
     /// <param name="endpoints">The endpoint route builder.</param>
     /// <returns>The same endpoint route builder.</returns>
@@ -31,8 +33,17 @@ public static class AdminEndpointRouteBuilderExtensions
 
         RouteGroupBuilder api = endpoints.MapGroup(ApiPrefix)
             .RequireAuthorization()
-            .AddEndpointFilter<AdminRequestHeaderFilter>();
+            .AddEndpointFilter<AdminRequestHeaderFilter>()
+            .WithMetadata(AdminEndpointMetadata.Instance);
+
         AuthEndpoints.Map(api);
+        ManifestEndpoints.Map(api);
+
+        AdminManifest manifest = endpoints.ServiceProvider.GetRequiredService<AdminManifest>();
+        foreach (IAdminModule module in manifest.ModuleInstances)
+        {
+            module.MapEndpoints(api.MapGroup("/" + module.Descriptor.Id));
+        }
 
         // UI files come from the Atya.Admin.Ui static web assets (served by MapStaticAssets in the host).
         endpoints.MapFallbackToFile($"{UiPath}/{{*path:nonfile}}", "admin/index.html");
