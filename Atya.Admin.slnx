@@ -1,6 +1,9 @@
 <Solution>
   <Folder Name="/frontend/">
-    <Project Path="frontend/admin/admin.esproj" />
+    <Project Path="frontend/admin/admin.esproj">
+      <Build />
+      <Deploy />
+    </Project>
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Atya.Admin.DemoHost/Atya.Admin.DemoHost.csproj" />

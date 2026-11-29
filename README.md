@@ -47,6 +47,8 @@ Requirements: .NET 10 SDK, Node 24, a PostgreSQL database. Docker is needed only
    cd frontend/admin; npm install; npm run build
    ```
 
+**Visual Studio:** pick the launch profile **"Demo host + Admin UI (hot reload)"** in the toolbar's startup dropdown and press F5. It starts the demo host and `npm run dev`, and opens <http://localhost:5190/admin/>. Run `npm install` in `frontend/admin` once first.
+
 Health probes: `/health`, `/health/live`, `/health/ready`. In Development, <http://localhost:5180/> shows the database status.
 
 ## Writing a module

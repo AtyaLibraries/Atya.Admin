@@ -1,0 +1,16 @@
+[
+  {
+    "Name": "Demo host + Admin UI (hot reload)",
+    "Projects": [
+      {
+        "Path": "samples\\Atya.Admin.DemoHost\\Atya.Admin.DemoHost.csproj",
+        "Action": "Start",
+        "DebugTarget": "https"
+      },
+      {
+        "Path": "frontend\\admin\\admin.esproj",
+        "Action": "StartWithoutDebugging"
+      }
+    ]
+  }
+]

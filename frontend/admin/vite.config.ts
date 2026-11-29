@@ -9,6 +9,7 @@ export default defineConfig({
   server: {
     port: 5190,
     strictPort: true,
+    open: "/admin/",
     proxy: {
       "/api": "http://localhost:5180",
       "/health": "http://localhost:5180",
