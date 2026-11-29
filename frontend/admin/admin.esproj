@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.VisualStudio.JavaScript.Sdk/1.0.7204101">
+
+  <!--
+    Visual Studio project for the admin UI (React + TypeScript + Vite).
+    It makes frontend/admin visible in Solution Explorer and lets VS run `npm run dev`.
+    `dotnet build` does NOT run npm: the UI is built explicitly with `npm run build`
+    (CI does this in its own step), so .NET builds never depend on Node.
+  -->
+  <PropertyGroup>
+    <StartupCommand>npm run dev</StartupCommand>
+    <ShouldRunNpmInstall>false</ShouldRunNpmInstall>
+    <ShouldRunBuildScript>false</ShouldRunBuildScript>
+    <BuildOutputFolder>$(MSBuildProjectDirectory)\..\..\src\Atya.Admin.Ui\wwwroot</BuildOutputFolder>
+  </PropertyGroup>
+
+</Project>
