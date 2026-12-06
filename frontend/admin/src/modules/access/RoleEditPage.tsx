@@ -13,6 +13,7 @@ import { EmptyState, Panel } from "../../ui/Panel";
 import { Spinner } from "../../ui/Spinner";
 import { toFormErrors, type FormErrors } from "../../ui/formErrors";
 import { createRole, deleteRole, duplicateRole, getRole, updateRole, type Role } from "./api";
+import { RoleHistorySection } from "../audit/RoleHistorySection";
 import { PermissionMatrix } from "./PermissionMatrix";
 import { RoleMembers } from "./RoleMembers";
 
@@ -25,6 +26,7 @@ export function RoleEditPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const canWrite = useCan("access.roles.write");
+  const canAudit = useCan("audit.read");
   const { permissions: declared } = useManifest();
 
   const [role, setRole] = useState<Role | null>(null);
@@ -301,6 +303,7 @@ export function RoleEditPage() {
       </form>
 
       {role && <RoleMembers roleName={role.name} userCount={role.userCount} />}
+      {role && canAudit && <RoleHistorySection roleId={role.id} />}
 
       <ConfirmDialog
         open={duplicating}

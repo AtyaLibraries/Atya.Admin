@@ -14,6 +14,7 @@ import { toFormErrors, type FormErrors } from "../../ui/formErrors";
 import { deleteUser, disableUser, enableUser, getUser, resetUserPassword, revokeUserSessions, unlockUser, updateUser, type User } from "./api";
 import { EffectivePermissionsSection } from "../access/EffectivePermissionsSection";
 import { UserRolesSection } from "../access/UserRolesSection";
+import { UserActivitySection } from "../audit/UserActivitySection";
 import { UserAccountSection } from "./UserAccountSection";
 import { UserClaimsSection } from "./UserClaimsSection";
 import { UserStatusBadge } from "./UserStatusBadge";
@@ -27,6 +28,7 @@ export function UserDetailsPage() {
   const canAdvanced = useCan("users.advanced");
   const canReadRoles = useCan("access.roles.read");
   const canDelete = useCan("users.delete");
+  const canAudit = useCan("audit.read");
   const navigate = useNavigate();
   const { session, logout, reload: reloadSession } = useAuth();
   const currentUserId = session.status === "authenticated" ? session.user.id : null;
@@ -349,6 +351,8 @@ export function UserDetailsPage() {
           <UserClaimsSection userId={id} />
         </>
       )}
+
+      {canAudit && <UserActivitySection userId={id} />}
 
       {canDelete && (
         <Panel title="Danger zone">
