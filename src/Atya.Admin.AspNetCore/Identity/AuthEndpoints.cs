@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Atya.Admin.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -10,8 +11,8 @@ namespace Atya.Admin.Identity;
 /// <summary>Sign-in request.</summary>
 public sealed record LoginRequest(string? Email, string? Password, bool RememberMe = false);
 
-/// <summary>The signed-in user.</summary>
-public sealed record CurrentUserResponse(Guid Id, string Email, string DisplayName);
+/// <summary>The signed-in user and what they may do.</summary>
+public sealed record CurrentUserResponse(Guid Id, string Email, string DisplayName, IReadOnlyCollection<string> Permissions);
 
 /// <summary>
 /// <c>/api/admin/auth</c>: login, logout and the current session.
@@ -32,7 +33,8 @@ internal static class AuthEndpoints
     internal static async Task<Results<Ok<CurrentUserResponse>, ValidationProblem, ProblemHttpResult>> LoginAsync(
         LoginRequest request,
         UserManager<AdminUser> users,
-        SignInManager<AdminUser> signIn)
+        SignInManager<AdminUser> signIn,
+        IAdminPermissionService permissions)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         if (string.IsNullOrWhiteSpace(request.Email))
@@ -64,7 +66,9 @@ internal static class AuthEndpoints
             return Unauthorized("This account is locked after too many failed attempts. Try again later.");
         }
 
-        return result.Succeeded ? TypedResults.Ok(ToResponse(user)) : Unauthorized(InvalidCredentials);
+        return result.Succeeded
+            ? TypedResults.Ok(ToResponse(user, await permissions.GetGrantedAsync(user).ConfigureAwait(false)))
+            : Unauthorized(InvalidCredentials);
     }
 
     internal static async Task<NoContent> LogoutAsync(SignInManager<AdminUser> signIn)
@@ -75,14 +79,17 @@ internal static class AuthEndpoints
 
     internal static async Task<Results<Ok<CurrentUserResponse>, UnauthorizedHttpResult>> MeAsync(
         ClaimsPrincipal principal,
-        UserManager<AdminUser> users)
+        UserManager<AdminUser> users,
+        IAdminPermissionService permissions)
     {
         AdminUser? user = await users.GetUserAsync(principal).ConfigureAwait(false);
-        return user is null ? TypedResults.Unauthorized() : TypedResults.Ok(ToResponse(user));
+        return user is null
+            ? TypedResults.Unauthorized()
+            : TypedResults.Ok(ToResponse(user, await permissions.GetGrantedAsync(user).ConfigureAwait(false)));
     }
 
-    private static CurrentUserResponse ToResponse(AdminUser user) =>
-        new(user.Id, user.Email ?? string.Empty, user.DisplayName ?? user.Email ?? string.Empty);
+    private static CurrentUserResponse ToResponse(AdminUser user, IReadOnlySet<string> permissions) =>
+        new(user.Id, user.Email ?? string.Empty, user.DisplayName ?? user.Email ?? string.Empty, permissions.Order(StringComparer.Ordinal).ToList());
 
     private static ProblemHttpResult Unauthorized(string detail) =>
         TypedResults.Problem(detail: detail, statusCode: StatusCodes.Status401Unauthorized, title: "Sign-in failed");

@@ -1,8 +1,10 @@
+using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
 using Atya.Admin.Modules;
 using Atya.Web.HealthChecks;
 using Atya.Web.HealthChecks.Extensions;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
@@ -82,6 +84,9 @@ public static class AdminServiceCollectionExtensions
     {
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
         services.AddAuthorization();
+        services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
+        services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
+        services.AddScoped<IAdminPermissionService, AdminPermissionService>();
 
         services.AddIdentityCore<AdminUser>(options =>
             {

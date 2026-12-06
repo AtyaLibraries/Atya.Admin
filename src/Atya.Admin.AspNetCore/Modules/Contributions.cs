@@ -8,6 +8,10 @@ public interface IAdminContributions
     /// <summary>Adds an item to the admin sidebar.</summary>
     /// <param name="item">The navigation item.</param>
     void Navigation(NavigationItem item);
+
+    /// <summary>Declares a permission the module checks.</summary>
+    /// <param name="permission">The permission. Its name must start with the module id, for example <c>orders.refund</c>.</param>
+    void Permission(PermissionDefinition permission);
 }
 
 /// <summary>
@@ -19,24 +23,44 @@ public interface IAdminContributions
 /// <param name="Icon">Lucide icon name in kebab-case, for example <c>server</c>.</param>
 /// <param name="Group">Sidebar group label.</param>
 /// <param name="Order">Sort order inside the group (ascending).</param>
+/// <param name="Permission">Permission required to see the item; <see langword="null"/> means every administrator.</param>
 public sealed record NavigationItem(
     string Id,
     string Label,
     string Route,
     string? Icon = null,
     string Group = "General",
-    int Order = 0);
+    int Order = 0,
+    string? Permission = null);
+
+/// <summary>
+/// A permission a module checks.
+/// </summary>
+/// <param name="Name">Lowercase dot-separated name starting with the module id, for example <c>system.info.read</c>.</param>
+/// <param name="DisplayName">Text shown when granting it, for example "View system information".</param>
+/// <param name="IsDangerous">Marks permissions that change security or data in bulk; the UI highlights them.</param>
+public sealed record PermissionDefinition(string Name, string DisplayName, bool IsDangerous = false);
 
 /// <summary>Navigation item together with the module that declared it.</summary>
-/// <param name="ModuleId">The declaring module.</param>
-/// <param name="Item">The navigation item.</param>
 internal sealed record ModuleNavigationItem(string ModuleId, NavigationItem Item);
 
-internal sealed class AdminContributions(string moduleId, List<ModuleNavigationItem> navigation) : IAdminContributions
+/// <summary>Permission together with the module that declared it.</summary>
+internal sealed record ModulePermission(string ModuleId, PermissionDefinition Permission);
+
+internal sealed class AdminContributions(
+    string moduleId,
+    List<ModuleNavigationItem> navigation,
+    List<ModulePermission> permissions) : IAdminContributions
 {
     public void Navigation(NavigationItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
         navigation.Add(new ModuleNavigationItem(moduleId, item));
+    }
+
+    public void Permission(PermissionDefinition permission)
+    {
+        ArgumentNullException.ThrowIfNull(permission);
+        permissions.Add(new ModulePermission(moduleId, permission));
     }
 }

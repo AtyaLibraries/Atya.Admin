@@ -4,6 +4,8 @@ import type { ComponentType } from "react";
 export interface AdminModuleRoute {
   path: string;
   component: ComponentType;
+  /** Permission needed to open the page; without it a "No access" state is shown. */
+  permission?: string;
 }
 
 /**

@@ -60,4 +60,16 @@ public static class AdminErrorIds
 
     /// <summary>Two admin endpoints clash, or a host endpoint is mapped under the admin API prefix.</summary>
     public const string RouteConflict = "ADM0006";
+
+    /// <summary>Two permissions share a name.</summary>
+    public const string DuplicatePermission = "ADM0007";
+
+    /// <summary>A permission name is malformed or does not start with its module id.</summary>
+    public const string InvalidPermissionName = "ADM0008";
+
+    /// <summary>A module endpoint has no permission of its own, or requires an undeclared permission.</summary>
+    public const string UnprotectedEndpoint = "ADM0009";
+
+    /// <summary>A navigation item requires an undeclared permission.</summary>
+    public const string UndeclaredNavigationPermission = "ADM0010";
 }

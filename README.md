@@ -2,7 +2,7 @@
 
 A modular admin platform for new ASP.NET Core 10 applications: React admin UI (Arcline design system), ASP.NET Core Identity login, PostgreSQL with one schema per module.
 
-> Status: **Step 2 — module system.** Plan: [docs/PLAN.md](docs/PLAN.md) · Board: [Atya.Admin project](https://github.com/orgs/AtyaLibraries/projects/7)
+> Status: **Step 3 — permissions.** Plan: [docs/PLAN.md](docs/PLAN.md) · Board: [Atya.Admin project](https://github.com/orgs/AtyaLibraries/projects/7)
 
 ## Repository layout
 
@@ -63,12 +63,16 @@ public sealed class OrdersModule : IAdminModule
     public void ConfigureServices(IServiceCollection services) =>
         services.AddScoped<OrderService>();
 
-    public void Contribute(IAdminContributions contributions) =>
-        contributions.Navigation(new NavigationItem("orders.list", "Orders", "/orders", Icon: "shopping-cart", Group: "Sales"));
+    public void Contribute(IAdminContributions contributions)
+    {
+        contributions.Permission(new PermissionDefinition("orders.read", "View orders"));
+        contributions.Navigation(new NavigationItem("orders.list", "Orders", "/orders",
+            Icon: "shopping-cart", Group: "Sales", Permission: "orders.read"));
+    }
 
-    // group = /api/admin/orders, already requires a signed-in administrator
+    // group = /api/admin/orders, already requires admin.access; each endpoint adds its own permission
     public void MapEndpoints(RouteGroupBuilder group) =>
-        group.MapGet("/", (OrderService orders) => orders.ListAsync());
+        group.MapGet("/", (OrderService orders) => orders.ListAsync()).RequirePermission("orders.read");
 }
 
 builder.Services.AddAtyaAdmin(admin => admin.AddModule<OrdersModule>());
@@ -86,6 +90,17 @@ Startup fails with a coded error when the module set is wrong:
 | ADM0004 | Modules depend on each other in a cycle |
 | ADM0005 | Two navigation items share an id |
 | ADM0006 | Two admin endpoints clash, or a host endpoint is under `/api/admin` |
+| ADM0007 | A permission is declared twice |
+| ADM0008 | A permission name is malformed or does not start with its module id |
+| ADM0009 | A module endpoint has no permission of its own, or requires an undeclared one |
+| ADM0010 | A navigation item requires an undeclared permission |
+
+## Permissions
+
+- Modules declare permissions (`{moduleId}.{resource}.{action}`); the platform adds `admin.access`, required for everything except signing in and out.
+- Grants are Identity role claims (`atya.permission`) — no extra tables. The built-in role `super-admin` holds every permission, including ones added later.
+- The bootstrap admin is created as `super-admin`. On an existing install where nobody holds `super-admin`, startup grants it to the earliest-created user.
+- The server checks every request; the UI only hides what you can't use (`useCan`, `<Can>`, route `permission`).
 
 ## Design tokens
 

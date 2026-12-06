@@ -1,3 +1,4 @@
+using Atya.Admin.Authorization;
 using Atya.Admin.Modules;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -26,6 +27,7 @@ public sealed class ModuleSystemTests
     [InlineData("order_history")]
     [InlineData("-users")]
     [InlineData("")]
+    [InlineData("admin")]
     public void ADM0001_rejects_ids_that_are_not_kebab_case(string id)
     {
         Action order = () => AdminModuleGraph.Order([new TestModule(id)]);
@@ -127,7 +129,94 @@ public sealed class ModuleSystemTests
         validate.Should().NotThrow();
     }
 
-    private static RouteEndpoint Endpoint(string pattern, string method, bool admin)
+    [Theory]
+    [InlineData("orders.refund", true)]
+    [InlineData("orders.items.read", true)]
+    [InlineData("Orders.Refund", false)]
+    [InlineData("orders", false)]
+    [InlineData("customers.read", false)]
+    public void ADM0008_requires_lowercase_dotted_names_prefixed_with_the_module_id(string name, bool valid)
+    {
+        var builder = new AdminBuilder(new ServiceCollection())
+            .AddModule(new TestModule("orders") { Perm = new PermissionDefinition(name, "Test") });
+
+        Action build = () => builder.Build();
+
+        if (valid)
+        {
+            build.Should().NotThrow();
+        }
+        else
+        {
+            build.Should().Throw<AdminConfigurationException>().Which.ErrorId.Should().Be(AdminErrorIds.InvalidPermissionName);
+        }
+    }
+
+    [Fact]
+    public void ADM0007_rejects_a_permission_declared_twice()
+    {
+        var builder = new AdminBuilder(new ServiceCollection())
+            .AddModule(new TestModule("orders") { Perm = new PermissionDefinition("orders.read", "A"), Perm2 = new PermissionDefinition("orders.read", "B") });
+
+        Action build = () => builder.Build();
+
+        build.Should().Throw<AdminConfigurationException>().Which.ErrorId.Should().Be(AdminErrorIds.DuplicatePermission);
+    }
+
+    [Fact]
+    public void ADM0010_rejects_navigation_that_requires_an_undeclared_permission()
+    {
+        var builder = new AdminBuilder(new ServiceCollection())
+            .AddModule(new TestModule("orders") { Nav = new NavigationItem("orders.list", "Orders", "/orders", Permission: "orders.read") });
+
+        Action build = () => builder.Build();
+
+        build.Should().Throw<AdminConfigurationException>().Which.ErrorId.Should().Be(AdminErrorIds.UndeclaredNavigationPermission);
+    }
+
+    [Fact]
+    public void Manifest_includes_the_platform_admin_access_permission()
+    {
+        AdminManifest manifest = new AdminBuilder(new ServiceCollection()).Build();
+
+        manifest.Permissions.Should().ContainSingle(p => p.Name == AdminPermissions.AdminAccess);
+    }
+
+    [Fact]
+    public void ADM0009_rejects_module_endpoints_without_a_permission_of_their_own()
+    {
+        var endpoints = new DefaultEndpointDataSource(
+            Endpoint("/api/admin/orders", "GET", admin: true, module: "orders", AdminPermissions.AdminAccess));
+
+        Action validate = () => AdminEndpointValidator.Validate(endpoints, "/api/admin", [AdminPermissions.AdminAccess]);
+
+        validate.Should().Throw<AdminConfigurationException>().Which.ErrorId.Should().Be(AdminErrorIds.UnprotectedEndpoint);
+    }
+
+    [Fact]
+    public void ADM0009_rejects_module_endpoints_that_require_an_undeclared_permission()
+    {
+        var endpoints = new DefaultEndpointDataSource(
+            Endpoint("/api/admin/orders", "GET", admin: true, module: "orders", AdminPermissions.AdminAccess, "orders.read"));
+
+        Action validate = () => AdminEndpointValidator.Validate(endpoints, "/api/admin", [AdminPermissions.AdminAccess]);
+
+        validate.Should().Throw<AdminConfigurationException>()
+            .Where(e => e.ErrorId == AdminErrorIds.UnprotectedEndpoint && e.Message.Contains("'orders.read'"));
+    }
+
+    [Fact]
+    public void Module_endpoints_with_a_declared_permission_pass()
+    {
+        var endpoints = new DefaultEndpointDataSource(
+            Endpoint("/api/admin/orders", "GET", admin: true, module: "orders", AdminPermissions.AdminAccess, "orders.read"));
+
+        Action validate = () => AdminEndpointValidator.Validate(endpoints, "/api/admin", [AdminPermissions.AdminAccess, "orders.read"]);
+
+        validate.Should().NotThrow();
+    }
+
+    private static RouteEndpoint Endpoint(string pattern, string method, bool admin, string? module = null, params string[] permissions)
     {
         var metadata = new List<object> { new HttpMethodMetadata([method]) };
         if (admin)
@@ -135,12 +224,23 @@ public sealed class ModuleSystemTests
             metadata.Add(AdminEndpointMetadata.Instance);
         }
 
+        if (module is not null)
+        {
+            metadata.Add(new AdminModuleEndpointMetadata(module));
+        }
+
+        metadata.AddRange(permissions.Select(p => new AdminPermissionMetadata(p)));
+
         return new RouteEndpoint(_ => Task.CompletedTask, RoutePatternFactory.Parse(pattern), 0, new EndpointMetadataCollection(metadata), $"{method} {pattern}");
     }
 
     private sealed class TestModule(string id, params string[] dependencies) : IAdminModule
     {
         public NavigationItem? Nav { get; init; }
+
+        public PermissionDefinition? Perm { get; init; }
+
+        public PermissionDefinition? Perm2 { get; init; }
 
         public AdminModuleDescriptor Descriptor { get; } =
             new(id, id, dependencies.Select(d => new AdminModuleDependency(d)).ToList());
@@ -154,6 +254,14 @@ public sealed class ModuleSystemTests
             if (Nav is not null)
             {
                 contributions.Navigation(Nav);
+            }
+
+            foreach (PermissionDefinition? permission in new[] { Perm, Perm2 })
+            {
+                if (permission is not null)
+                {
+                    contributions.Permission(permission);
+                }
             }
         }
 

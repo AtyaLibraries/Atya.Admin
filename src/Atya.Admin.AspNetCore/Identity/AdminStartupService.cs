@@ -1,3 +1,4 @@
+using Atya.Admin.Authorization;
 using Atya.Admin.Modules;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
@@ -6,17 +7,19 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace Atya.Admin.Identity;
 
 /// <summary>
-/// Runs before the server accepts requests: applies migrations (Development by default)
-/// and creates the first administrator when the user table is empty.
+/// Runs before the server accepts requests: validates endpoints, applies migrations (Development by default),
+/// prepares the super-admin role and creates the first administrator when the user table is empty.
 /// </summary>
 internal sealed partial class AdminStartupService(
     IServiceScopeFactory scopeFactory,
     IOptions<AdminOptions> options,
     IHostEnvironment environment,
+    IAdminManifest manifest,
     TimeProvider timeProvider,
     ILogger<AdminStartupService> logger) : IHostedService
 {
@@ -24,55 +27,95 @@ internal sealed partial class AdminStartupService(
     {
         AdminOptions settings = options.Value;
         await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+        IServiceProvider services = scope.ServiceProvider;
 
-        // ADM0006: all endpoints are mapped by now; fail before the server accepts requests.
-        if (scope.ServiceProvider.GetService<EndpointDataSource>() is { } endpoints)
+        // ADM0006 / ADM0009: all endpoints are mapped by now; fail before the server accepts requests.
+        if (services.GetService<EndpointDataSource>() is { } endpoints)
         {
-            AdminEndpointValidator.Validate(endpoints, AdminEndpointRouteBuilderExtensions.ApiPrefix);
+            AdminEndpointValidator.Validate(endpoints, AdminEndpointRouteBuilderExtensions.ApiPrefix, manifest.Permissions.Select(p => p.Name).ToList());
         }
 
-        if (settings.Database.ApplyMigrationsOnStartup ?? environment.IsDevelopment())
+        bool migrate = settings.Database.ApplyMigrationsOnStartup ?? environment.IsDevelopment();
+        if (migrate)
         {
-            AdminIdentityDbContext db = scope.ServiceProvider.GetRequiredService<AdminIdentityDbContext>();
+            AdminIdentityDbContext db = services.GetRequiredService<AdminIdentityDbContext>();
             await db.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
             LogMigrationsApplied(logger, AdminIdentityDbContext.Schema);
         }
 
-        if (!settings.Bootstrap.IsConfigured)
+        try
         {
-            return;
+            await PrepareAccessAsync(services, settings.Bootstrap, cancellationToken).ConfigureAwait(false);
         }
-
-        UserManager<AdminUser> users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
-        if (await users.Users.AnyAsync(cancellationToken).ConfigureAwait(false))
+        catch (Exception exception) when (!migrate && IsDatabaseFailure(exception))
         {
-            return;
+            // Database unreachable or schema not applied yet: health checks report it; requests will fail until fixed.
+            LogAccessPreparationFailed(logger, exception);
         }
-
-        var admin = new AdminUser
-        {
-            UserName = settings.Bootstrap.Email,
-            Email = settings.Bootstrap.Email,
-            EmailConfirmed = true,
-            DisplayName = settings.Bootstrap.DisplayName ?? "Administrator",
-            CreatedAt = timeProvider.GetUtcNow(),
-        };
-
-        IdentityResult result = await users.CreateAsync(admin, settings.Bootstrap.Password!).ConfigureAwait(false);
-        if (!result.Succeeded)
-        {
-            string errors = string.Join("; ", result.Errors.Select(error => error.Description));
-            throw new InvalidOperationException($"Could not create the first administrator from 'Admin:Bootstrap': {errors}");
-        }
-
-        LogBootstrapAdminCreated(logger, admin.Email!);
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    private async Task PrepareAccessAsync(IServiceProvider services, AdminBootstrapOptions bootstrap, CancellationToken cancellationToken)
+    {
+        RoleManager<AdminRole> roles = services.GetRequiredService<RoleManager<AdminRole>>();
+        UserManager<AdminUser> users = services.GetRequiredService<UserManager<AdminUser>>();
+
+        if (await roles.FindByNameAsync(AdminPermissions.SuperAdminRole).ConfigureAwait(false) is null)
+        {
+            Ensure(await roles.CreateAsync(new AdminRole { Name = AdminPermissions.SuperAdminRole }).ConfigureAwait(false), "create the super-admin role");
+        }
+
+        bool anyUser = await users.Users.AnyAsync(cancellationToken).ConfigureAwait(false);
+
+        if (!anyUser && bootstrap.IsConfigured)
+        {
+            var admin = new AdminUser
+            {
+                UserName = bootstrap.Email,
+                Email = bootstrap.Email,
+                EmailConfirmed = true,
+                DisplayName = bootstrap.DisplayName ?? "Administrator",
+                CreatedAt = timeProvider.GetUtcNow(),
+            };
+
+            Ensure(await users.CreateAsync(admin, bootstrap.Password!).ConfigureAwait(false), "create the first administrator from 'Admin:Bootstrap'");
+            Ensure(await users.AddToRoleAsync(admin, AdminPermissions.SuperAdminRole).ConfigureAwait(false), "make the first administrator a super-admin");
+            LogBootstrapAdminCreated(logger, admin.Email!);
+            return;
+        }
+
+        // Upgrade path for installs created before permissions existed: nobody holds super-admin yet.
+        if (anyUser && (await users.GetUsersInRoleAsync(AdminPermissions.SuperAdminRole).ConfigureAwait(false)).Count == 0)
+        {
+            AdminUser first = await users.Users.OrderBy(u => u.CreatedAt).ThenBy(u => u.Id).FirstAsync(cancellationToken).ConfigureAwait(false);
+            Ensure(await users.AddToRoleAsync(first, AdminPermissions.SuperAdminRole).ConfigureAwait(false), "grant super-admin to the first user");
+            LogSuperAdminGranted(logger, first.Email ?? first.Id.ToString());
+        }
+    }
+
+    // EF Core wraps connection failures in InvalidOperationException ("transient failure").
+    private static bool IsDatabaseFailure(Exception exception) =>
+        exception is NpgsqlException || exception.InnerException is NpgsqlException;
+
+    private static void Ensure(IdentityResult result, string action)
+    {
+        if (!result.Succeeded)
+        {
+            string errors = string.Join("; ", result.Errors.Select(error => error.Description));
+            throw new InvalidOperationException($"Could not {action}: {errors}");
+        }
+    }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Applied admin database migrations for schema '{Schema}'.")]
     private static partial void LogMigrationsApplied(ILogger logger, string schema);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Created the first administrator '{Email}' from 'Admin:Bootstrap'. Remove the bootstrap password from configuration.")]
     private static partial void LogBootstrapAdminCreated(ILogger logger, string email);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No user held the 'super-admin' role; granted it to the earliest-created user '{User}'.")]
+    private static partial void LogSuperAdminGranted(ILogger logger, string user);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Could not prepare roles in the admin database. Admin access will fail until the database is reachable and migrated.")]
+    private static partial void LogAccessPreparationFailed(ILogger logger, Exception exception);
 }

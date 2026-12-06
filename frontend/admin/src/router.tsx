@@ -12,7 +12,7 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 const moduleRoutes = uiModules.flatMap((module) =>
   module.routes.map((route) => ({
     path: route.path.replace(/^\//, ""),
-    element: <ModuleGate moduleId={module.id} component={route.component} />,
+    element: <ModuleGate moduleId={module.id} component={route.component} permission={route.permission} />,
   })),
 );
 

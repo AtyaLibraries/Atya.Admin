@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Atya.Admin.Authorization;
 using Atya.Admin.Modules;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -17,6 +18,9 @@ public sealed class SystemInfoModule : IAdminModule
     /// <summary>The module id.</summary>
     public const string Id = "system";
 
+    /// <summary>View the System page and its API.</summary>
+    public const string ReadPermission = "system.info.read";
+
     /// <inheritdoc />
     public AdminModuleDescriptor Descriptor { get; } = new(Id, "System");
 
@@ -30,14 +34,15 @@ public sealed class SystemInfoModule : IAdminModule
     public void Contribute(IAdminContributions contributions)
     {
         ArgumentNullException.ThrowIfNull(contributions);
-        contributions.Navigation(new NavigationItem("system.overview", "System", "/system", Icon: "server", Group: "Platform", Order: 100));
+        contributions.Permission(new PermissionDefinition(ReadPermission, "View system information"));
+        contributions.Navigation(new NavigationItem("system.overview", "System", "/system", Icon: "server", Group: "Platform", Order: 100, Permission: ReadPermission));
     }
 
     /// <inheritdoc />
     public void MapEndpoints(RouteGroupBuilder group)
     {
         ArgumentNullException.ThrowIfNull(group);
-        group.MapGet("/info", GetInfo);
+        group.MapGet("/info", GetInfo).RequirePermission(ReadPermission);
     }
 
     internal static Ok<SystemInfoResponse> GetInfo(IAdminManifest manifest, TimeProvider time) =>

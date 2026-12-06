@@ -7,8 +7,14 @@ namespace Atya.Admin.Modules;
 /// </summary>
 internal static partial class AdminModuleGraph
 {
+    /// <summary>Module id reserved for the platform's own declarations.</summary>
+    public const string PlatformId = "admin";
+
     [GeneratedRegex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$", RegexOptions.CultureInvariant)]
     private static partial Regex KebabCase();
+
+    [GeneratedRegex(@"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$", RegexOptions.CultureInvariant)]
+    private static partial Regex PermissionName();
 
     public static IReadOnlyList<IAdminModule> Order(IReadOnlyList<IAdminModule> modules)
     {
@@ -16,11 +22,11 @@ internal static partial class AdminModuleGraph
         foreach (IAdminModule module in modules)
         {
             string id = module.Descriptor.Id;
-            if (string.IsNullOrEmpty(id) || !KebabCase().IsMatch(id))
+            if (string.IsNullOrEmpty(id) || !KebabCase().IsMatch(id) || id == PlatformId)
             {
                 throw new AdminConfigurationException(
                     AdminErrorIds.InvalidModuleId,
-                    $"Module {module.GetType().Name} has id '{id}'. Use lowercase kebab-case, for example 'users' or 'order-history'.");
+                    $"Module {module.GetType().Name} has id '{id}'. Use lowercase kebab-case, for example 'users' or 'order-history'; 'admin' is reserved for the platform.");
             }
 
             if (!byId.TryAdd(id, module))
@@ -101,5 +107,43 @@ internal static partial class AdminModuleGraph
             .ThenBy(item => item.Order)
             .ThenBy(item => item.Label, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    public static IReadOnlyList<PermissionDefinition> ValidatePermissions(IReadOnlyList<ModulePermission> permissions)
+    {
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach ((string moduleId, PermissionDefinition permission) in permissions)
+        {
+            string name = permission.Name ?? string.Empty;
+            if (!PermissionName().IsMatch(name) || !name.StartsWith(moduleId + ".", StringComparison.Ordinal))
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.InvalidPermissionName,
+                    $"Module '{moduleId}' declares permission '{name}'. Use lowercase dot-separated names that start with the module id, for example '{moduleId}.orders.read'.");
+            }
+
+            if (!seen.TryAdd(name, moduleId))
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.DuplicatePermission,
+                    $"Permission '{name}' is declared twice (modules '{seen[name]}' and '{moduleId}').");
+            }
+        }
+
+        return permissions.Select(p => p.Permission).OrderBy(p => p.Name, StringComparer.Ordinal).ToList();
+    }
+
+    public static void ValidateNavigationPermissions(IReadOnlyList<NavigationItem> navigation, IReadOnlyList<PermissionDefinition> declared)
+    {
+        var names = declared.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (NavigationItem item in navigation)
+        {
+            if (item.Permission is not null && !names.Contains(item.Permission))
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.UndeclaredNavigationPermission,
+                    $"Navigation item '{item.Id}' requires permission '{item.Permission}', which no module declares.");
+            }
+        }
     }
 }

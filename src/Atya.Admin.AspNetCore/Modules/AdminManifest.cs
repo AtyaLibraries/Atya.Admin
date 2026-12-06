@@ -15,6 +15,9 @@ public interface IAdminManifest
 
     /// <summary>Gets the sidebar items, sorted by group, order and label.</summary>
     IReadOnlyList<NavigationItem> Navigation { get; }
+
+    /// <summary>Gets every declared permission (platform and modules), sorted by name.</summary>
+    IReadOnlyList<PermissionDefinition> Permissions { get; }
 }
 
 /// <summary>
@@ -29,13 +32,16 @@ public sealed record AdminModuleInfo(string Id, string DisplayName, string Versi
 internal sealed class AdminManifest(
     IReadOnlyList<IAdminModule> modules,
     IReadOnlyList<AdminModuleInfo> moduleInfos,
-    IReadOnlyList<NavigationItem> navigation) : IAdminManifest
+    IReadOnlyList<NavigationItem> navigation,
+    IReadOnlyList<PermissionDefinition> permissions) : IAdminManifest
 {
     public string PlatformVersion { get; } = VersionOf(typeof(AdminManifest).Assembly);
 
     public IReadOnlyList<AdminModuleInfo> Modules => moduleInfos;
 
     public IReadOnlyList<NavigationItem> Navigation => navigation;
+
+    public IReadOnlyList<PermissionDefinition> Permissions => permissions;
 
     /// <summary>Module instances in dependency order, for endpoint mapping.</summary>
     internal IReadOnlyList<IAdminModule> ModuleInstances => modules;

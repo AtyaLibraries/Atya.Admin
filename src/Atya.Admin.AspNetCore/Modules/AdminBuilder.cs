@@ -1,3 +1,4 @@
+using Atya.Admin.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Atya.Admin.Modules;
@@ -38,13 +39,14 @@ public sealed class AdminBuilder
     {
         IReadOnlyList<IAdminModule> ordered = AdminModuleGraph.Order(modules);
         var navigation = new List<ModuleNavigationItem>();
+        var permissions = AdminPermissions.Platform.Select(p => new ModulePermission(AdminModuleGraph.PlatformId, p)).ToList();
         var infos = new List<AdminModuleInfo>(ordered.Count);
 
         foreach (IAdminModule module in ordered)
         {
             AdminModuleDescriptor descriptor = module.Descriptor;
             module.ConfigureServices(Services);
-            module.Contribute(new AdminContributions(descriptor.Id, navigation));
+            module.Contribute(new AdminContributions(descriptor.Id, navigation, permissions));
             infos.Add(new AdminModuleInfo(
                 descriptor.Id,
                 descriptor.DisplayName,
@@ -52,6 +54,10 @@ public sealed class AdminBuilder
                 descriptor.Dependencies.Select(d => d.ModuleId).ToList()));
         }
 
-        return new AdminManifest(ordered, infos, AdminModuleGraph.SortNavigation(navigation));
+        IReadOnlyList<PermissionDefinition> declared = AdminModuleGraph.ValidatePermissions(permissions);
+        IReadOnlyList<NavigationItem> sortedNavigation = AdminModuleGraph.SortNavigation(navigation);
+        AdminModuleGraph.ValidateNavigationPermissions(sortedNavigation, declared);
+
+        return new AdminManifest(ordered, infos, sortedNavigation, declared);
     }
 }

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Atya.Admin.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
@@ -10,6 +11,10 @@ internal sealed class AdminEndpointMetadata
     public static readonly AdminEndpointMetadata Instance = new();
 }
 
+/// <summary>Marks endpoints mapped by a module (inside <c>/api/admin/{moduleId}</c>).</summary>
+/// <param name="ModuleId">The module id.</param>
+internal sealed record AdminModuleEndpointMetadata(string ModuleId);
+
 /// <summary>
 /// ADM0006: finds admin endpoints that share method and route, and host endpoints placed under the admin API prefix.
 /// </summary>
@@ -18,8 +23,9 @@ internal static partial class AdminEndpointValidator
     [GeneratedRegex(@"\{[^}]*\}", RegexOptions.CultureInvariant)]
     private static partial Regex RouteParameter();
 
-    public static void Validate(EndpointDataSource endpoints, string apiPrefix)
+    public static void Validate(EndpointDataSource endpoints, string apiPrefix, IReadOnlyCollection<string>? declaredPermissions = null)
     {
+        var declared = declaredPermissions is null ? null : new HashSet<string>(declaredPermissions, StringComparer.Ordinal);
         var seen = new Dictionary<string, string>(StringComparer.Ordinal);
 
         foreach (RouteEndpoint endpoint in endpoints.Endpoints.OfType<RouteEndpoint>())
@@ -37,6 +43,11 @@ internal static partial class AdminEndpointValidator
                     $"Endpoint '{endpoint.DisplayName}' is mapped under '{apiPrefix}', which is reserved for the admin platform. Map it in a module or move it.");
             }
 
+            if (endpoint.Metadata.GetMetadata<AdminModuleEndpointMetadata>() is { } module)
+            {
+                ValidatePermissions(endpoint, module.ModuleId, declared);
+            }
+
             IEnumerable<string> methods = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["*"];
             foreach (string method in methods)
             {
@@ -48,6 +59,26 @@ internal static partial class AdminEndpointValidator
                         $"Two admin endpoints handle {key}: '{seen[key]}' and '{endpoint.DisplayName}'.");
                 }
             }
+        }
+    }
+
+    private static void ValidatePermissions(RouteEndpoint endpoint, string moduleId, HashSet<string>? declared)
+    {
+        List<string> required = endpoint.Metadata.GetOrderedMetadata<AdminPermissionMetadata>().Select(m => m.Name).ToList();
+
+        if (!required.Any(name => name != AdminPermissions.AdminAccess))
+        {
+            throw new AdminConfigurationException(
+                AdminErrorIds.UnprotectedEndpoint,
+                $"Endpoint '{endpoint.DisplayName}' of module '{moduleId}' requires no permission of its own. Add .RequirePermission(\"{moduleId}.<resource>.<action>\") and declare it in Contribute().");
+        }
+
+        string? undeclared = declared is null ? null : required.FirstOrDefault(name => !declared.Contains(name));
+        if (undeclared is not null)
+        {
+            throw new AdminConfigurationException(
+                AdminErrorIds.UnprotectedEndpoint,
+                $"Endpoint '{endpoint.DisplayName}' of module '{moduleId}' requires permission '{undeclared}', which no module declares.");
         }
     }
 
