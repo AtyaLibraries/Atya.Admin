@@ -9,6 +9,7 @@ namespace Atya.Admin.Users;
 /// <param name="CreatedAt">When the user was created.</param>
 /// <param name="IsDisabled">Disabled by an admin.</param>
 /// <param name="IsLockedOut">Temporarily locked after failed sign-ins (not disabled).</param>
+/// <param name="LastSignInAt">When the user last signed in, or <see langword="null"/> if never.</param>
 /// <param name="Roles">Role names, sorted.</param>
 public sealed record UserResponse(
     Guid Id,
@@ -17,6 +18,7 @@ public sealed record UserResponse(
     DateTimeOffset CreatedAt,
     bool IsDisabled,
     bool IsLockedOut,
+    DateTimeOffset? LastSignInAt,
     IReadOnlyList<string> Roles);
 
 /// <summary>One page of users.</summary>
@@ -59,5 +61,6 @@ internal static class UserMapping
             user.CreatedAt,
             IsDisabled(user),
             !IsDisabled(user) && user.LockoutEnd is { } end && end > now,
+            user.LastSignInAt,
             roles);
 }

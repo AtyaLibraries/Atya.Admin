@@ -34,7 +34,8 @@ internal static class AuthEndpoints
         LoginRequest request,
         UserManager<AdminUser> users,
         SignInManager<AdminUser> signIn,
-        IAdminPermissionService permissions)
+        IAdminPermissionService permissions,
+        TimeProvider time)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         if (string.IsNullOrWhiteSpace(request.Email))
@@ -75,9 +76,15 @@ internal static class AuthEndpoints
             return Unauthorized("This account is locked after too many failed attempts. Try again later.");
         }
 
-        return result.Succeeded
-            ? TypedResults.Ok(ToResponse(user, await permissions.GetGrantedAsync(user).ConfigureAwait(false)))
-            : Unauthorized(InvalidCredentials);
+        if (!result.Succeeded)
+        {
+            return Unauthorized(InvalidCredentials);
+        }
+
+        user.LastSignInAt = time.GetUtcNow();
+        await users.UpdateAsync(user).ConfigureAwait(false);
+
+        return TypedResults.Ok(ToResponse(user, await permissions.GetGrantedAsync(user).ConfigureAwait(false)));
     }
 
     internal static async Task<NoContent> LogoutAsync(SignInManager<AdminUser> signIn)

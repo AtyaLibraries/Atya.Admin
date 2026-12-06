@@ -81,7 +81,7 @@ internal sealed class ListUsersQueryValidator : IValidator<ListUsersQuery>
 
         if (instance.Sort is not null && !UserSort.IsKnown(instance.Sort))
         {
-            failures.Add(ValidationFailure.Create("sort", "Sort must be email, displayName or createdAt.", "validation.invalid"));
+            failures.Add(ValidationFailure.Create("sort", "Sort must be email, displayName, createdAt or lastSignInAt.", "validation.invalid"));
         }
 
         if (instance.Dir is not null && !string.Equals(instance.Dir, "asc", StringComparison.OrdinalIgnoreCase) && !string.Equals(instance.Dir, "desc", StringComparison.OrdinalIgnoreCase))
@@ -98,7 +98,8 @@ internal static class UserSort
     public static bool IsKnown(string sort) =>
         string.Equals(sort, "email", StringComparison.OrdinalIgnoreCase)
         || string.Equals(sort, "displayName", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(sort, "createdAt", StringComparison.OrdinalIgnoreCase);
+        || string.Equals(sort, "createdAt", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(sort, "lastSignInAt", StringComparison.OrdinalIgnoreCase);
 }
 
 internal static class ValidationMapping

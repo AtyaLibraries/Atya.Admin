@@ -10,7 +10,7 @@ import { SearchInput } from "../../ui/SearchInput";
 import { listUsers, type SortDirection, type User, type UserListQuery, type UserPage, type UserSort } from "./api";
 import { UserStatusBadge } from "./UserStatusBadge";
 
-const SORTS: readonly UserSort[] = ["email", "displayName", "createdAt"];
+const SORTS: readonly UserSort[] = ["email", "displayName", "createdAt", "lastSignInAt"];
 const PAGE_SIZE = 20;
 
 const defaultDir = (sort: UserSort): SortDirection => (sort === "createdAt" ? "desc" : "asc");
@@ -37,6 +37,12 @@ const columns: DataColumn<User>[] = [
   { key: "email", header: "Email", sortable: true, render: (u) => u.email },
   { key: "displayName", header: "Display name", sortable: true, render: (u) => u.displayName },
   { key: "createdAt", header: "Created", sortable: true, render: (u) => dateFormat.format(new Date(u.createdAt)) },
+  {
+    key: "lastSignInAt",
+    header: "Last sign-in",
+    sortable: true,
+    render: (u) => (u.lastSignInAt ? dateFormat.format(new Date(u.lastSignInAt)) : <span className="ar-muted">Never</span>),
+  },
   { key: "status", header: "Status", render: (u) => <UserStatusBadge user={u} /> },
 ];
 

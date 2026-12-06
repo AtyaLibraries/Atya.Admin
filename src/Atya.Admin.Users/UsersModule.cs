@@ -32,6 +32,7 @@ public sealed class UsersModule : IAdminModule
 
     internal const string CannotDisableSelf = "You cannot disable your own account.";
     internal const string LastSuperAdmin = "At least one enabled super-admin must remain.";
+    internal const string UnlockDisabled = "This account is disabled. Enable it instead.";
 
     /// <inheritdoc />
     public AdminModuleDescriptor Descriptor { get; } = new(Id, "Users");
@@ -64,6 +65,8 @@ public sealed class UsersModule : IAdminModule
         group.MapPost("/{id:guid}/disable", DisableAsync).RequirePermission(WritePermission);
         group.MapPost("/{id:guid}/enable", EnableAsync).RequirePermission(WritePermission);
         group.MapPost("/{id:guid}/reset-password", ResetPasswordAsync).RequirePermission(WritePermission);
+        group.MapPost("/{id:guid}/revoke-sessions", RevokeSessionsAsync).RequirePermission(WritePermission);
+        group.MapPost("/{id:guid}/unlock", UnlockAsync).RequirePermission(WritePermission);
     }
 
     internal static async Task<IResult> ListAsync(
@@ -258,6 +261,38 @@ public sealed class UsersModule : IAdminModule
             : Results.ValidationProblem(ValidationMapping.ToErrors(result.Errors, "newPassword"));
     }
 
+    internal static async Task<IResult> RevokeSessionsAsync(Guid id, UserManager<AdminUser> users)
+    {
+        AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
+        if (user is null)
+        {
+            return UserNotFound();
+        }
+
+        // Ends the user's sessions at their next security stamp check.
+        IdentityResult result = await users.UpdateSecurityStampAsync(user).ConfigureAwait(false);
+        return result.Succeeded ? Results.NoContent() : Failed(result);
+    }
+
+    internal static async Task<IResult> UnlockAsync(Guid id, UserManager<AdminUser> users)
+    {
+        AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
+        if (user is null)
+        {
+            return UserNotFound();
+        }
+
+        if (UserMapping.IsDisabled(user))
+        {
+            return RuleViolation(UnlockDisabled);
+        }
+
+        user.LockoutEnd = null;
+        user.AccessFailedCount = 0;
+        IdentityResult result = await users.UpdateAsync(user).ConfigureAwait(false);
+        return result.Succeeded ? Results.NoContent() : Failed(result);
+    }
+
     private static IQueryable<AdminUser> Order(IQueryable<AdminUser> query, string sort, bool descending) =>
         (sort.ToUpperInvariant(), descending) switch
         {
@@ -265,6 +300,8 @@ public sealed class UsersModule : IAdminModule
             ("EMAIL", true) => query.OrderByDescending(u => u.NormalizedEmail).ThenBy(u => u.Id),
             ("DISPLAYNAME", false) => query.OrderBy(u => u.DisplayName).ThenBy(u => u.Id),
             ("DISPLAYNAME", true) => query.OrderByDescending(u => u.DisplayName).ThenBy(u => u.Id),
+            ("LASTSIGNINAT", false) => query.OrderBy(u => u.LastSignInAt == null).ThenBy(u => u.LastSignInAt).ThenBy(u => u.Id),
+            ("LASTSIGNINAT", true) => query.OrderBy(u => u.LastSignInAt == null).ThenByDescending(u => u.LastSignInAt).ThenBy(u => u.Id),
             (_, false) => query.OrderBy(u => u.CreatedAt).ThenBy(u => u.Id),
             _ => query.OrderByDescending(u => u.CreatedAt).ThenBy(u => u.Id),
         };

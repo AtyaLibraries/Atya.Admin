@@ -12,6 +12,9 @@ public sealed class AdminUser : IdentityUser<Guid>
 
     /// <summary>Gets or sets when the user was created.</summary>
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Gets or sets when the user last signed in with a password, or <see langword="null"/> if never.</summary>
+    public DateTimeOffset? LastSignInAt { get; set; }
 }
 
 /// <summary>
