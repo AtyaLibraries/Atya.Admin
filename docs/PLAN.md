@@ -8,8 +8,9 @@ Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture p
 |---|---|---|
 | 0. Repo and skeleton | Done | #1 |
 | 1. Shell and login | Done | #2; owner signed in and saw Home |
-| 2. Module system | In progress | #3; backend, tests, docs done (#9–#12, #14); UI check by owner pending (#13) |
-| 3–7 | Not started | Split into sub-issues when each step starts |
+| 2. Module system | Done | #3 (#9–#14); owner saw the manifest-driven sidebar and System page |
+| 3. Permissions | Next | #4 |
+| 4–7 | Not started | Split into sub-issues when each step starts |
 
 Board: https://github.com/orgs/AtyaLibraries/projects/7
 

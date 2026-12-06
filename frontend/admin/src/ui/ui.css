@@ -120,7 +120,7 @@
 .ar-table td { height: var(--density-row-h); padding: 0 var(--density-cell-px); border-bottom: var(--border-thin) solid var(--table-row-border); }
 .ar-table tbody tr:last-child td { border-bottom: none; }
 .ar-table tbody tr:hover { background: var(--table-row-hover-bg); }
-.ar-table__num { text-align: right; font-variant-numeric: tabular-nums; }
+.ar-table .ar-table__num { text-align: right; font-variant-numeric: tabular-nums; }
 .ar-table code, .ar-facts code { font-size: var(--fs-sm); color: var(--color-text-secondary); }
 
 /* ── Facts (definition list) ── */
