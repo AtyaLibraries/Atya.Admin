@@ -9,8 +9,9 @@ Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture p
 | 0. Repo and skeleton | Done | #1 |
 | 1. Shell and login | Done | #2; owner signed in and saw Home |
 | 2. Module system | Done | #3 (#9–#14); owner saw the manifest-driven sidebar and System page |
-| 3. Permissions | In progress | #4 (#15–#20); built, CI pending; owner check pending |
-| 4–7 | Not started | Split into sub-issues when each step starts |
+| 3. Permissions | Done | #4 (#15–#20); owner signed in after the super-admin upgrade and saw the System page |
+| 4. Users module | Next | #5; split into sub-issues when it starts |
+| 5–7 | Not started | Split into sub-issues when each step starts |
 
 Board: https://github.com/orgs/AtyaLibraries/projects/7
 
