@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.RegularExpressions;
+using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -79,6 +80,7 @@ internal static partial class UserAccountEndpoints
         UpdateAccountRequest request,
         ClaimsPrincipal principal,
         UserManager<AdminUser> users,
+        IAdminPermissionService permissions,
         IOptions<IdentityOptions> identityOptions,
         TimeProvider time)
     {
@@ -86,6 +88,11 @@ internal static partial class UserAccountEndpoints
         if (user is null)
         {
             return UsersModule.UserNotFound();
+        }
+
+        if (await UsersModule.CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
+        {
+            return notAllowed;
         }
 
         if (!string.Equals(request.ConcurrencyStamp, user.ConcurrencyStamp, StringComparison.Ordinal))

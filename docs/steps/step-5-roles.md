@@ -30,6 +30,8 @@ Decision #32: **permissions come only through roles.** `AspNetUserClaims` is nev
 | R8 | Only declared permissions can be granted. | field `permissions`: `"Unknown permission: {name}."` |
 | R9 | Role name: required, trimmed, max 64, letters/digits/space/`-`/`_`; unique (case-insensitive); `super-admin` reserved. | field `name`: `"Enter a role name."`, `"Role name must be at most 64 characters."`, `"Use only letters, digits, spaces, - and _."`, `"A role with this name already exists."` |
 
+**R10 (Users module):** every write on another user (edit, disable, enable, reset password, revoke sessions, unlock, account internals, claims, delete) requires that you hold every permission the target holds; a super-admin target needs a super-admin caller. Error (400): `"You can only manage users whose permissions you all hold."` Checked after 404 and before the other rules; acting on yourself passes. Reads and `/api/admin/account/*` are unaffected.
+
 Stale permission claims on a role (a permission no longer declared by any module) are returned in `unknownPermissions`, shown in the UI, and dropped on the next save (removing them needs no R1 check).
 
 ## API (`/api/admin/access`, JSON camelCase, writes need `X-Atya-Admin: 1`)
