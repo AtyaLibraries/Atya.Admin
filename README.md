@@ -11,6 +11,7 @@ A modular admin platform for new ASP.NET Core 10 applications: React admin UI (A
 | `src/Atya.Admin.AspNetCore` | Core runtime: `AddAtyaAdmin()` / `MapAtyaAdmin()`, Identity (schema `identity`), auth API |
 | `src/Atya.Admin.SystemInfo` | Example module `system`: System page and `/api/admin/system/info` |
 | `src/Atya.Admin.Users` | Module `users`: Users page and `/api/admin/users` (list, create, edit, disable, reset password) |
+| `src/Atya.Admin.Access` | Module `access`: roles, the permission matrix and assigning roles to users (`/api/admin/access`) |
 | `src/Atya.Admin.Ui` | Ships the built admin UI as static web assets under `/admin` |
 | `frontend/admin` | Admin UI source: React + TypeScript + Vite, Arcline tokens |
 | `samples/Atya.Admin.DemoHost` | Demo web app that uses the platform |
@@ -102,6 +103,9 @@ Startup fails with a coded error when the module set is wrong:
 - Grants are Identity role claims (`atya.permission`) — no extra tables. The built-in role `super-admin` holds every permission, including ones added later.
 - The bootstrap admin is created as `super-admin`. On an existing install where nobody holds `super-admin`, startup grants it to the earliest-created user.
 - `users.advanced` (dangerous) unlocks account internals: every `AspNetUsers` column (never the password hash or security stamp) and user claims; user claims never grant admin permissions.
+- Roles are managed by the `access` module (`access.roles.read`, `.write`, `.assign`; the last two are dangerous). Permissions come only through roles, never through user claims.
+- Anti-escalation: you can only grant or remove permissions you hold, rename or delete roles whose permissions you all hold, and assign or remove roles whose permissions you all hold (`super-admin` only by a super-admin). Only changed items are checked.
+- `super-admin` is read-only (no rename, delete or permission edits). You cannot change your own roles, the last enabled super-admin cannot lose the role, and a role edit that would leave you without `admin.access` is refused. Only declared permissions can be granted; stale claims are shown as unknown and dropped on save.
 - The server checks every request; the UI only hides what you can't use (`useCan`, `<Can>`, route `permission`).
 
 ## Design tokens

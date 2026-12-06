@@ -63,6 +63,7 @@ internal sealed class UserInputValidator(UserManager<AdminUser> users) : IValida
 internal sealed class ListUsersQueryValidator : IValidator<ListUsersQuery>
 {
     public const int MaxPageSize = 100;
+    public const int MaxRoleLength = 256;
 
     public ValueTask<ValidationResult> ValidateAsync(ListUsersQuery instance, CancellationToken cancellationToken = default)
     {
@@ -87,6 +88,11 @@ internal sealed class ListUsersQueryValidator : IValidator<ListUsersQuery>
         if (instance.Dir is not null && !string.Equals(instance.Dir, "asc", StringComparison.OrdinalIgnoreCase) && !string.Equals(instance.Dir, "desc", StringComparison.OrdinalIgnoreCase))
         {
             failures.Add(ValidationFailure.Create("dir", "Dir must be asc or desc.", "validation.invalid"));
+        }
+
+        if (instance.Role is not null && instance.Role.Length > MaxRoleLength)
+        {
+            failures.Add(ValidationFailure.Create("role", $"Role must be at most {MaxRoleLength} characters.", "validation.out_of_range"));
         }
 
         return ValueTask.FromResult(ValidationResult.FromFailures(failures));

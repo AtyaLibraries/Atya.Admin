@@ -88,9 +88,10 @@ public sealed class UsersModule : IAdminModule
         int pageSize = PageRequest.DefaultPageSize,
         string? search = null,
         string? sort = null,
-        string? dir = null)
+        string? dir = null,
+        string? role = null)
     {
-        ValidationResult validation = await validator.ValidateAsync(new ListUsersQuery(page, pageSize, search, sort, dir), cancellationToken).ConfigureAwait(false);
+        ValidationResult validation = await validator.ValidateAsync(new ListUsersQuery(page, pageSize, search, sort, dir, role), cancellationToken).ConfigureAwait(false);
         if (!validation.IsValid)
         {
             return Results.ValidationProblem(ValidationMapping.ToErrors(validation));
@@ -103,6 +104,14 @@ public sealed class UsersModule : IAdminModule
         {
             string pattern = "%" + search.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
             query = query.Where(u => EF.Functions.ILike(u.Email!, pattern, "\\") || EF.Functions.ILike(u.DisplayName!, pattern, "\\"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(role))
+        {
+            // An unknown role has no members, so the page is empty.
+            IList<AdminUser> members = await users.GetUsersInRoleAsync(role.Trim()).ConfigureAwait(false);
+            Guid[] memberIds = members.Select(m => m.Id).ToArray();
+            query = query.Where(u => memberIds.Contains(u.Id));
         }
 
         bool descending = dir is null
