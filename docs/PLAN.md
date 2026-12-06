@@ -10,8 +10,8 @@ Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture p
 | 1. Shell and login | Done | #2; owner signed in and saw Home |
 | 2. Module system | Done | #3 (#9–#14); owner saw the manifest-driven sidebar and System page |
 | 3. Permissions | Done | #4 (#15–#20); owner signed in after the super-admin upgrade and saw the System page |
-| 4. Users module | In progress | #5 (#21–#24); built and merged, CI passes; owner check pending |
-| 5–7 | Not started | Split into sub-issues when each step starts |
+| 4. Users module | In progress | #5 (#21–#28: users, plus sign out everywhere, unlock, last sign-in, My account); merged, CI passes; owner check pending |
+| 5–7 | Not started | Step 5 tasks #29–#32 (incl. decision #32); Step 7 tasks #33–#34 |
 
 Board: https://github.com/orgs/AtyaLibraries/projects/7
 
