@@ -1,0 +1,251 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link, useLocation, useParams } from "react-router";
+import { ArrowLeft, Ban, CircleCheck, UserX } from "lucide-react";
+import { Can } from "../../auth/Can";
+import { useCan } from "../../auth/AuthContext";
+import { ApiError } from "../../api/client";
+import { Alert } from "../../ui/Alert";
+import { Button } from "../../ui/Button";
+import { ConfirmDialog } from "../../ui/ConfirmDialog";
+import { TextField } from "../../ui/Field";
+import { EmptyState, Panel } from "../../ui/Panel";
+import { Spinner } from "../../ui/Spinner";
+import { toFormErrors, type FormErrors } from "../../ui/formErrors";
+import { disableUser, enableUser, getUser, resetUserPassword, updateUser, type User } from "./api";
+import { UserStatusBadge } from "./UserStatusBadge";
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeStyle: "short" });
+
+export function UserDetailsPage() {
+  const { id = "" } = useParams();
+  const location = useLocation();
+  const canWrite = useCan("users.write");
+
+  const [user, setUser] = useState<User | null>(null);
+  const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
+  const [notice, setNotice] = useState<string | null>((location.state as { notice?: string } | null)?.notice ?? null);
+
+  const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [editErrors, setEditErrors] = useState<FormErrors>({ fields: {} });
+  const [saving, setSaving] = useState(false);
+
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [confirmDisable, setConfirmDisable] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
+
+  const [newPassword, setNewPassword] = useState("");
+  const [resetErrors, setResetErrors] = useState<FormErrors>({ fields: {} });
+  const [resetting, setResetting] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const loaded = await getUser(id);
+      setUser(loaded);
+      setEmail(loaded.email);
+      setDisplayName(loaded.displayName);
+      setLoadError(null);
+    } catch (failure) {
+      const status = failure instanceof ApiError ? failure.status : 0;
+      setLoadError({ status, message: failure instanceof Error ? failure.message : "Unknown error" });
+    }
+  }, [id]);
+
+  useEffect(() => {
+    setUser(null);
+    setLoadError(null);
+    void load();
+  }, [load]);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setEditErrors({ fields: {} });
+    setNotice(null);
+    try {
+      await updateUser(id, { email: email.trim(), displayName: displayName.trim() });
+      await load();
+      setNotice("Changes saved.");
+    } catch (failure) {
+      setEditErrors(toFormErrors(failure, ["email", "displayName"]));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function changeStatus(disable: boolean) {
+    setStatusBusy(true);
+    setStatusError(null);
+    setNotice(null);
+    try {
+      await (disable ? disableUser(id) : enableUser(id));
+      await load();
+      setNotice(disable ? "User disabled. Their sessions end shortly." : "User enabled.");
+    } catch (failure) {
+      setStatusError(toFormErrors(failure).general ?? "Something went wrong.");
+    } finally {
+      setStatusBusy(false);
+      setConfirmDisable(false);
+    }
+  }
+
+  async function reset(event: FormEvent) {
+    event.preventDefault();
+    setResetting(true);
+    setResetErrors({ fields: {} });
+    setNotice(null);
+    try {
+      await resetUserPassword(id, newPassword);
+      setNewPassword("");
+      await load();
+      setNotice("Password reset. The user must sign in with the new password.");
+    } catch (failure) {
+      setResetErrors(toFormErrors(failure, ["newPassword"]));
+    } finally {
+      setResetting(false);
+    }
+  }
+
+  if (loadError) {
+    return (
+      <div className="ar-page">
+        <Panel>
+          {loadError.status === 404 ? (
+            <EmptyState icon={<UserX />} title="User not found" action={<Link to="/users">Back to users</Link>}>
+              This user does not exist or was removed.
+            </EmptyState>
+          ) : (
+            <div className="ar-stack">
+              <Alert tone="error" title="Could not load the user">
+                {loadError.message}
+              </Alert>
+              <div>
+                <Button onClick={() => void load()}>Try again</Button>
+              </div>
+            </div>
+          )}
+        </Panel>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Spinner label="Loading user" />;
+  }
+
+  return (
+    <div className="ar-page">
+      <header className="ar-header-row">
+        <div className="ar-page__header">
+          <p className="ar-page__overline">Access</p>
+          <h1 className="ar-page__title">{user.displayName}</h1>
+          <p>
+            <Link to="/users" className="ar-backlink">
+              <ArrowLeft aria-hidden="true" /> Back to users
+            </Link>
+          </p>
+        </div>
+        <Can permission="users.write">
+          {user.isDisabled ? (
+            <Button icon={<CircleCheck />} loading={statusBusy} onClick={() => void changeStatus(false)}>
+              Enable user
+            </Button>
+          ) : (
+            <Button variant="danger" icon={<Ban />} onClick={() => setConfirmDisable(true)}>
+              Disable user
+            </Button>
+          )}
+        </Can>
+      </header>
+
+      {notice && (
+        <Alert tone="success">{notice}</Alert>
+      )}
+      {statusError && (
+        <Alert tone="error" title="Could not change the account status">
+          {statusError}
+        </Alert>
+      )}
+
+      <Panel title="Details">
+        {canWrite ? (
+          <form className="ar-form ar-narrow" onSubmit={save} noValidate>
+            {editErrors.general && <Alert tone="error" title="Could not save changes">{editErrors.general}</Alert>}
+            <TextField label="Email" type="email" autoComplete="off" required value={email} onChange={(e) => setEmail(e.target.value)} error={editErrors.fields.email} />
+            <TextField label="Display name" autoComplete="off" required value={displayName} onChange={(e) => setDisplayName(e.target.value)} error={editErrors.fields.displayName} />
+            <div className="ar-form__actions">
+              <Button type="submit" variant="primary" loading={saving}>
+                Save changes
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <dl className="ar-facts">
+            <div>
+              <dt>Email</dt>
+              <dd>{user.email}</dd>
+            </div>
+            <div>
+              <dt>Display name</dt>
+              <dd>{user.displayName}</dd>
+            </div>
+          </dl>
+        )}
+      </Panel>
+
+      <Panel title="Account">
+        <dl className="ar-facts">
+          <div>
+            <dt>Status</dt>
+            <dd>
+              <UserStatusBadge user={user} />
+            </dd>
+          </div>
+          <div>
+            <dt>Created</dt>
+            <dd>{dateFormat.format(new Date(user.createdAt))}</dd>
+          </div>
+          <div>
+            <dt>Roles</dt>
+            <dd>{user.roles.length ? user.roles.join(", ") : <span className="ar-muted">None</span>}</dd>
+          </div>
+        </dl>
+      </Panel>
+
+      <Can permission="users.write">
+        <Panel title="Reset password">
+          <form className="ar-form ar-narrow" onSubmit={reset} noValidate>
+            {resetErrors.general && <Alert tone="error" title="Could not reset the password">{resetErrors.general}</Alert>}
+            <TextField
+              label="New password"
+              type="password"
+              autoComplete="new-password"
+              required
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              error={resetErrors.fields.newPassword}
+              helper="At least 12 characters, with at least 4 different characters. Ends the user's current sessions."
+            />
+            <div className="ar-form__actions">
+              <Button type="submit" loading={resetting}>
+                Reset password
+              </Button>
+            </div>
+          </form>
+        </Panel>
+      </Can>
+
+      <ConfirmDialog
+        open={confirmDisable}
+        title="Disable this user?"
+        confirmLabel="Disable user"
+        tone="danger"
+        loading={statusBusy}
+        onConfirm={() => void changeStatus(true)}
+        onCancel={() => setConfirmDisable(false)}
+      >
+        {user.displayName} ({user.email}) will no longer be able to sign in, and their current sessions end. You can enable the account again later.
+      </ConfirmDialog>
+    </div>
+  );
+}
