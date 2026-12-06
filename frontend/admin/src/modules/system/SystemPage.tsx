@@ -12,6 +12,8 @@ interface SystemInfo {
   runtime: string;
   operatingSystem: string;
   serverTimeUtc: string;
+  /** null when the setting system.info.show-environment is off. */
+  environment: string | null;
   modules: AdminModuleInfo[];
 }
 
@@ -74,6 +76,10 @@ export function SystemPage() {
               <div>
                 <dt>Operating system</dt>
                 <dd>{info.operatingSystem}</dd>
+              </div>
+              <div>
+                <dt>Environment</dt>
+                <dd>{info.environment === null ? <span className="ar-muted">Hidden</span> : info.environment}</dd>
               </div>
               <div>
                 <dt>Server time (UTC)</dt>
