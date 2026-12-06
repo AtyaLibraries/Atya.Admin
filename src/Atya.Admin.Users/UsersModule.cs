@@ -427,8 +427,13 @@ public sealed class UsersModule : IAdminModule
             return null;
         }
 
-        if (await users.IsInRoleAsync(target, AdminPermissions.SuperAdminRole).ConfigureAwait(false)
-            && !await users.IsInRoleAsync(caller, AdminPermissions.SuperAdminRole).ConfigureAwait(false))
+        // A super-admin may manage everyone (the other rules still apply).
+        if (await users.IsInRoleAsync(caller, AdminPermissions.SuperAdminRole).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        if (await users.IsInRoleAsync(target, AdminPermissions.SuperAdminRole).ConfigureAwait(false))
         {
             return RuleViolation(ManageOnlyHeld);
         }

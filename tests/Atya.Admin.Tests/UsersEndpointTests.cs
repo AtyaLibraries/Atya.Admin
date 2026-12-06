@@ -556,6 +556,20 @@ public sealed class UsersEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task R10_ignores_stale_permissions_no_module_declares()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        string[] callerPermissions = [AdminPermissions.AdminAccess, UsersModule.ReadPermission, UsersModule.WritePermission];
+        await CreateUserAsync(factory, "caller@example.test", "Caller", permissions: callerPermissions);
+        Guid stale = await CreateUserAsync(factory, "stale@example.test", "Stale", permissions: [UsersModule.ReadPermission, "removed-module.thing.read"]);
+        using HttpClient caller = await SignInAsync(factory, "caller@example.test");
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+
+        (await caller.PostAsJsonAsync(Url($"/{stale}/reset-password"), new ResetPasswordRequest(NewPassword), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await admin.PostAsync(Url($"/{stale}/disable"), content: null, Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
     public async Task R10_a_super_admin_can_manage_everyone_subject_to_the_existing_rules()
     {
         await using DemoHostFactory factory = await CreateHostAsync();

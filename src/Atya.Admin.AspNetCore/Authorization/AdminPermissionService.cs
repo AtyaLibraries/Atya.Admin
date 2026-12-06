@@ -66,6 +66,8 @@ internal sealed class AdminPermissionService(
         }
         else
         {
+            // Only declared permissions count: a stale claim (its module was removed) authorizes nothing.
+            HashSet<string> declared = manifest.Permissions.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
             granted = new HashSet<string>(StringComparer.Ordinal);
             foreach (string roleName in roleNames)
             {
@@ -77,7 +79,7 @@ internal sealed class AdminPermissionService(
 
                 foreach (Claim claim in await roles.GetClaimsAsync(role).ConfigureAwait(false))
                 {
-                    if (claim.Type == AdminPermissions.ClaimType)
+                    if (claim.Type == AdminPermissions.ClaimType && declared.Contains(claim.Value))
                     {
                         granted.Add(claim.Value);
                     }
