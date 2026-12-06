@@ -11,7 +11,7 @@ Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture p
 | 2. Module system | Done | #3 (#9–#14); owner saw the manifest-driven sidebar and System page |
 | 3. Permissions | Done | #4 (#15–#20); owner signed in after the super-admin upgrade and saw the System page |
 | 4. Users module | Done | #5 (#21–#28, #35–#36: users, extras, My account, account internals, claims); merged, CI 127/127; owner verified |
-| 5. Roles & permissions | In progress | #6 (#29–#31 merged; extras #37–#41 in progress; #32 decided: roles only); owner check pending |
+| 5. Roles & permissions | In progress | #6 (#29–#31, extras #37–#41 merged, CI 151/151; security fix #43 in progress; #32 decided: roles only); owner check pending |
 | 6. Settings | Not started | #7 |
 | 6.5. Audit | Not started | #42 (new, from the 2026-12-07 feature review) |
 | 7. Hardening | Not started | #8 (+ #33 two-factor, #34 external logins, passkeys) |
