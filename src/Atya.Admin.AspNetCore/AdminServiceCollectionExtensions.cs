@@ -120,8 +120,11 @@ public static class AdminServiceCollectionExtensions
             options.SlidingExpiration = true;
 
             // The admin UI is a SPA: answer with status codes instead of redirecting to a login page.
+            // Replacing Events drops Identity's default handlers, so the security stamp check is wired again here:
+            // without it, disabling a user or resetting a password would not end existing sessions.
             options.Events = new CookieAuthenticationEvents
             {
+                OnValidatePrincipal = SecurityStampValidator.ValidatePrincipalAsync,
                 OnRedirectToLogin = context => SetStatus(context.Response, StatusCodes.Status401Unauthorized),
                 OnRedirectToAccessDenied = context => SetStatus(context.Response, StatusCodes.Status403Forbidden),
             };
