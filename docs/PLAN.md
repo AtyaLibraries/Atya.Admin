@@ -11,7 +11,7 @@ Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture p
 | 2. Module system | Done | #3 (#9–#14); owner saw the manifest-driven sidebar and System page |
 | 3. Permissions | Done | #4 (#15–#20); owner signed in after the super-admin upgrade and saw the System page |
 | 4. Users module | Done | #5 (#21–#28, #35–#36: users, extras, My account, account internals, claims); merged, CI 127/127; owner verified |
-| 5. Roles & permissions | In progress | #6 (#29–#31; #32 decided: permissions only through roles) |
+| 5. Roles & permissions | In progress | #6 (#29–#31; #32 decided: roles only); merged, CI 143/143; owner check pending |
 | 6–7 | Not started | Step 7 tasks #33–#34; split when each step starts |
 
 Board: https://github.com/orgs/AtyaLibraries/projects/7
