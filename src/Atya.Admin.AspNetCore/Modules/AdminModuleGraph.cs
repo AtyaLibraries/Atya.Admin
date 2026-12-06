@@ -16,6 +16,12 @@ internal static partial class AdminModuleGraph
     [GeneratedRegex(@"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$", RegexOptions.CultureInvariant)]
     private static partial Regex PermissionName();
 
+    [GeneratedRegex(@"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$", RegexOptions.CultureInvariant)]
+    private static partial Regex SettingKey();
+
+    private static readonly string[] SecretWords =
+        ["password", "secret", "token", "apikey", "api-key", "connectionstring", "connection-string", "private-key"];
+
     public static IReadOnlyList<IAdminModule> Order(IReadOnlyList<IAdminModule> modules)
     {
         var byId = new Dictionary<string, IAdminModule>(StringComparer.Ordinal);
@@ -145,5 +151,96 @@ internal static partial class AdminModuleGraph
                     $"Navigation item '{item.Id}' requires permission '{item.Permission}', which no module declares.");
             }
         }
+    }
+
+    /// <summary>ADM0011–ADM0013: checks every declared setting.</summary>
+    public static void ValidateSettings(IReadOnlyList<AdminSettingInfo> settings, IReadOnlyList<PermissionDefinition> declaredPermissions)
+    {
+        var permissionNames = declaredPermissions.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach ((string moduleId, SettingDefinition setting) in settings)
+        {
+            string key = setting.Key ?? string.Empty;
+            if (!SettingKey().IsMatch(key) || !key.StartsWith(moduleId + ".", StringComparison.Ordinal))
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.InvalidSettingKey,
+                    $"Module '{moduleId}' declares setting '{key}'. Use lowercase dot-separated segments that start with the module id, for example '{moduleId}.general.page-size'.");
+            }
+
+            string? secret = key.Split('.').SelectMany(segment => SecretWords.Where(word => segment.Contains(word, StringComparison.Ordinal))).FirstOrDefault();
+            if (secret is not null)
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.InvalidSettingKey,
+                    $"Setting '{key}' of module '{moduleId}' looks like a secret (it contains '{secret}'). Settings are stored unencrypted and shown to administrators; keep secrets in configuration, user secrets or a vault.");
+            }
+
+            if (!seen.TryAdd(key, moduleId))
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.DuplicateSetting,
+                    $"Setting '{key}' is declared twice (modules '{seen[key]}' and '{moduleId}').");
+            }
+
+            string? problem = DefinitionProblem(setting, permissionNames);
+            if (problem is not null)
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.InvalidSettingDefinition,
+                    $"Setting '{key}' of module '{moduleId}' is invalid: {problem}");
+            }
+        }
+    }
+
+    private static string? DefinitionProblem(SettingDefinition setting, HashSet<string> permissionNames)
+    {
+        if (setting.Type == SettingType.Choice && (setting.Options is null || setting.Options.Count == 0))
+        {
+            return "a Choice setting needs Options.";
+        }
+
+        if (setting.Min is { } min && setting.Max is { } max && min > max)
+        {
+            return $"Min ({min}) is greater than Max ({max}).";
+        }
+
+        if (setting.MaxLength is <= 0)
+        {
+            return "MaxLength must be greater than zero.";
+        }
+
+        if (setting.Permission is not null && !permissionNames.Contains(setting.Permission))
+        {
+            return $"it requires permission '{setting.Permission}', which no module declares.";
+        }
+
+        if (setting.DefaultValue is null)
+        {
+            return setting.Required ? "a required setting needs a default value." : null;
+        }
+
+        bool typeMatches = setting.Type switch
+        {
+            SettingType.String or SettingType.Text or SettingType.Choice => setting.DefaultValue is string,
+            SettingType.Integer => setting.DefaultValue is long,
+            SettingType.Boolean => setting.DefaultValue is bool,
+            _ => false,
+        };
+
+        if (!typeMatches)
+        {
+            string expected = setting.Type switch
+            {
+                SettingType.Integer => "a long",
+                SettingType.Boolean => "a bool",
+                _ => "a string",
+            };
+            return $"the default value is a {setting.DefaultValue.GetType().Name}; a {setting.Type} setting needs {expected}.";
+        }
+
+        SettingValidation check = SettingValues.Validate(setting, setting.DefaultValue);
+        return check.IsValid ? null : $"the default value is not valid ({check.Error})";
     }
 }

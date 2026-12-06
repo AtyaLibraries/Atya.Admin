@@ -12,6 +12,10 @@ public interface IAdminContributions
     /// <summary>Declares a permission the module checks.</summary>
     /// <param name="permission">The permission. Its name must start with the module id, for example <c>orders.refund</c>.</param>
     void Permission(PermissionDefinition permission);
+
+    /// <summary>Declares a setting administrators can change on the Settings page.</summary>
+    /// <param name="definition">The setting. Its key must start with the module id, for example <c>orders.checkout.max-items</c>. Never declare secrets.</param>
+    void Setting(SettingDefinition definition);
 }
 
 /// <summary>
@@ -50,7 +54,8 @@ internal sealed record ModulePermission(string ModuleId, PermissionDefinition Pe
 internal sealed class AdminContributions(
     string moduleId,
     List<ModuleNavigationItem> navigation,
-    List<ModulePermission> permissions) : IAdminContributions
+    List<ModulePermission> permissions,
+    List<AdminSettingInfo> settings) : IAdminContributions
 {
     public void Navigation(NavigationItem item)
     {
@@ -62,5 +67,11 @@ internal sealed class AdminContributions(
     {
         ArgumentNullException.ThrowIfNull(permission);
         permissions.Add(new ModulePermission(moduleId, permission));
+    }
+
+    public void Setting(SettingDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        settings.Add(new AdminSettingInfo(moduleId, definition));
     }
 }

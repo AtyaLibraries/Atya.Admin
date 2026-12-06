@@ -41,6 +41,12 @@ internal sealed partial class AdminStartupService(
             AdminIdentityDbContext db = services.GetRequiredService<AdminIdentityDbContext>();
             await db.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
             LogMigrationsApplied(logger, AdminIdentityDbContext.Schema);
+
+            foreach (IAdminModuleDatabase moduleDatabase in services.GetServices<IAdminModuleDatabase>())
+            {
+                await moduleDatabase.MigrateAsync(cancellationToken).ConfigureAwait(false);
+                LogMigrationsApplied(logger, moduleDatabase.Schema);
+            }
         }
 
         try
