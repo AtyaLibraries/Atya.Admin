@@ -413,26 +413,23 @@ public sealed class UsersEndpointTests(PostgresFixture postgres)
     public async Task The_last_enabled_super_admin_cannot_be_disabled_but_one_of_two_can()
     {
         await using DemoHostFactory factory = await CreateHostAsync();
-        Guid actorId = await CreateUserAsync(factory, "manager@example.test", "Manager", permissions: [AdminPermissions.AdminAccess, UsersModule.WritePermission]);
         Guid adminId = await IdOfAsync(factory, AdminEmail);
+        string[] writer = [AdminPermissions.AdminAccess, UsersModule.WritePermission];
+        Guid managerId = await CreateUserAsync(factory, "manager@example.test", "Manager", permissions: writer);
+        Guid otherId = await CreateUserAsync(factory, "other@example.test", "Other", permissions: writer);
+        await AddToRoleAsync(factory, managerId, AdminPermissions.SuperAdminRole);
+        await AddToRoleAsync(factory, otherId, AdminPermissions.SuperAdminRole);
         using HttpClient manager = await SignInAsync(factory, "manager@example.test");
-
-        HttpResponseMessage refused = await manager.PostAsync(Url($"/{adminId}/disable"), content: null, Ct);
-
-        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await DetailAsync(refused)).Should().Be("At least one enabled super-admin must remain.");
-
-        await AddToRoleAsync(factory, actorId, AdminPermissions.SuperAdminRole);
-        HttpResponseMessage allowed = await manager.PostAsync(Url($"/{adminId}/disable"), content: null, Ct);
-        allowed.StatusCode.Should().Be(HttpStatusCode.NoContent);
-
-        // The manager is now the only enabled super-admin; another actor may not disable them either.
-        Guid otherId = await CreateUserAsync(factory, "other@example.test", "Other", permissions: [AdminPermissions.AdminAccess, UsersModule.WritePermission]);
         using HttpClient other = await SignInAsync(factory, "other@example.test");
-        HttpResponseMessage last = await other.PostAsync(Url($"/{actorId}/disable"), content: null, Ct);
+        await DisableWithoutEndingSessionAsync(factory, otherId); // "other" is a super-admin, but no longer counts as enabled
+
+        // The admin is now the only enabled super-admin besides the manager: one of two can be disabled.
+        (await manager.PostAsync(Url($"/{adminId}/disable"), content: null, Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // The manager is the last enabled super-admin; another super-admin may not disable them either.
+        HttpResponseMessage last = await other.PostAsync(Url($"/{managerId}/disable"), content: null, Ct);
         last.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await DetailAsync(last)).Should().Be("At least one enabled super-admin must remain.");
-        otherId.Should().NotBeEmpty();
     }
 
     [Fact]
@@ -456,22 +453,25 @@ public sealed class UsersEndpointTests(PostgresFixture postgres)
     public async Task Deleting_yourself_or_the_last_enabled_super_admin_is_refused()
     {
         await using DemoHostFactory factory = await CreateHostAsync();
-        Guid actorId = await CreateUserAsync(factory, "deleter@example.test", "Deleter", permissions: [AdminPermissions.AdminAccess, UsersModule.DeletePermission]);
         Guid adminId = await IdOfAsync(factory, AdminEmail);
-        using HttpClient deleter = await SignInAsync(factory, "deleter@example.test");
+        string[] deleter = [AdminPermissions.AdminAccess, UsersModule.DeletePermission];
+        Guid actorId = await CreateUserAsync(factory, "deleter@example.test", "Deleter", permissions: deleter);
+        Guid otherId = await CreateUserAsync(factory, "other@example.test", "Other", permissions: deleter);
+        await AddToRoleAsync(factory, actorId, AdminPermissions.SuperAdminRole);
+        await AddToRoleAsync(factory, otherId, AdminPermissions.SuperAdminRole);
+        using HttpClient actor = await SignInAsync(factory, "deleter@example.test");
+        using HttpClient other = await SignInAsync(factory, "other@example.test");
+        await DisableWithoutEndingSessionAsync(factory, otherId);
 
-        HttpResponseMessage self = await deleter.DeleteAsync(Url($"/{actorId}"), Ct);
+        HttpResponseMessage self = await actor.DeleteAsync(Url($"/{actorId}"), Ct);
         self.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await DetailAsync(self)).Should().Be("You cannot delete your own account.");
 
-        HttpResponseMessage last = await deleter.DeleteAsync(Url($"/{adminId}"), Ct);
+        // With a second enabled super-admin, one may be deleted; then the actor is the last one.
+        (await actor.DeleteAsync(Url($"/{adminId}"), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        HttpResponseMessage last = await other.DeleteAsync(Url($"/{actorId}"), Ct);
         last.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await DetailAsync(last)).Should().Be("At least one enabled super-admin must remain.");
-
-        // With a second enabled super-admin, one may be deleted.
-        Guid second = await CreateUserAsync(factory, "second@example.test", "Second");
-        await AddToRoleAsync(factory, second, AdminPermissions.SuperAdminRole);
-        (await deleter.DeleteAsync(Url($"/{adminId}"), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
     [Fact]
@@ -486,6 +486,92 @@ public sealed class UsersEndpointTests(PostgresFixture postgres)
 
         factory.Services.GetRequiredService<IAdminManifest>().Permissions
             .Should().Contain(p => p.Name == UsersModule.DeletePermission && p.IsDangerous && p.DisplayName == "Delete users");
+    }
+
+    [Fact]
+    public async Task R10_a_user_manager_cannot_touch_users_who_hold_more_than_they_do()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        Guid adminId = await IdOfAsync(factory, AdminEmail);
+        Guid rolesWriter = await CreateUserAsync(factory, "roles@example.test", "Roles", permissions: ["access.roles.write"]);
+        await CreateUserAsync(factory, "caller@example.test", "Caller", permissions:
+            [AdminPermissions.AdminAccess, UsersModule.ReadPermission, UsersModule.WritePermission, UsersModule.AdvancedPermission, UsersModule.DeletePermission]);
+        using HttpClient caller = await SignInAsync(factory, "caller@example.test");
+        const string Detail = "You can only manage users whose permissions you all hold.";
+
+        foreach (Guid target in new[] { adminId, rolesWriter })
+        {
+            (string Name, HttpResponseMessage Response)[] attempts =
+            [
+                ("update", await caller.PutAsJsonAsync(Url($"/{target}"), new UpdateUserRequest("takeover@example.test", "X"), Ct)),
+                ("disable", await caller.PostAsync(Url($"/{target}/disable"), content: null, Ct)),
+                ("enable", await caller.PostAsync(Url($"/{target}/enable"), content: null, Ct)),
+                ("reset-password", await caller.PostAsJsonAsync(Url($"/{target}/reset-password"), new ResetPasswordRequest(NewPassword), Ct)),
+                ("revoke-sessions", await caller.PostAsync(Url($"/{target}/revoke-sessions"), content: null, Ct)),
+                ("unlock", await caller.PostAsync(Url($"/{target}/unlock"), content: null, Ct)),
+                ("account", await caller.PutAsJsonAsync(Url($"/{target}/account"), new UpdateAccountRequest("x", false, null, false, false, true, null, 0), Ct)),
+                ("claims add", await caller.PostAsJsonAsync(Url($"/{target}/claims"), new UserClaimRequest("department", "sales"), Ct)),
+                ("claims replace", await caller.PutAsJsonAsync(Url($"/{target}/claims"), new ReplaceUserClaimRequest("a", "b", "c", "d"), Ct)),
+                ("claims remove", await caller.PostAsJsonAsync(Url($"/{target}/claims/remove"), new UserClaimRequest("department", "sales"), Ct)),
+                ("delete", await caller.DeleteAsync(Url($"/{target}"), Ct)),
+            ];
+
+            foreach ((string name, HttpResponseMessage response) in attempts)
+            {
+                response.StatusCode.Should().Be(HttpStatusCode.BadRequest, $"{name} on {target}");
+                (await DetailAsync(response)).Should().Be(Detail, $"{name} on {target}");
+            }
+        }
+
+        // The password was not changed.
+        using HttpClient stillAdmin = await SignInAsync(factory, AdminEmail);
+        (await stillAdmin.GetAsync(Me, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // An unknown id is a 404 before the rule is applied.
+        (await caller.DeleteAsync(Url($"/{Guid.NewGuid()}"), Ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task R10_a_user_manager_can_manage_users_whose_permissions_they_all_hold()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        string[] callerPermissions = [AdminPermissions.AdminAccess, UsersModule.ReadPermission, UsersModule.WritePermission, UsersModule.AdvancedPermission, UsersModule.DeletePermission];
+        await CreateUserAsync(factory, "caller@example.test", "Caller", permissions: callerPermissions);
+        Guid subset = await CreateUserAsync(factory, "subset@example.test", "Subset", permissions: [AdminPermissions.AdminAccess, UsersModule.ReadPermission]);
+        Guid nobody = await CreateUserAsync(factory, "nobody@example.test", "Nobody");
+        using HttpClient caller = await SignInAsync(factory, "caller@example.test");
+
+        (await caller.PutAsJsonAsync(Url($"/{subset}"), new UpdateUserRequest("subset@example.test", "Renamed"), Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await caller.PostAsync(Url($"/{subset}/disable"), content: null, Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await caller.PostAsync(Url($"/{subset}/enable"), content: null, Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await caller.PostAsJsonAsync(Url($"/{subset}/reset-password"), new ResetPasswordRequest(NewPassword), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await caller.PostAsJsonAsync(Url($"/{subset}/claims"), new UserClaimRequest("department", "sales"), Ct)).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await caller.DeleteAsync(Url($"/{nobody}"), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await caller.DeleteAsync(Url($"/{subset}"), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // Acting on yourself passes R10, so the existing self rule applies.
+        Guid callerId = await IdOfAsync(factory, "caller@example.test");
+        HttpResponseMessage self = await caller.PostAsync(Url($"/{callerId}/disable"), content: null, Ct);
+        (await DetailAsync(self)).Should().Be("You cannot disable your own account.");
+    }
+
+    [Fact]
+    public async Task R10_a_super_admin_can_manage_everyone_subject_to_the_existing_rules()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+        Guid adminId = await IdOfAsync(factory, AdminEmail);
+        Guid rolesWriter = await CreateUserAsync(factory, "roles@example.test", "Roles", permissions: ["access.roles.write"]);
+        Guid second = await CreateUserAsync(factory, "second@example.test", "Second");
+        await AddToRoleAsync(factory, second, AdminPermissions.SuperAdminRole);
+
+        (await admin.PostAsJsonAsync(Url($"/{rolesWriter}/reset-password"), new ResetPasswordRequest(NewPassword), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await admin.PostAsJsonAsync(Url($"/{second}/reset-password"), new ResetPasswordRequest(NewPassword), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await admin.PostAsync(Url($"/{second}/disable"), content: null, Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        HttpResponseMessage self = await admin.DeleteAsync(Url($"/{adminId}"), Ct);
+        (await DetailAsync(self)).Should().Be("You cannot delete your own account.");
+        (await admin.DeleteAsync(Url($"/{rolesWriter}"), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
     [Fact]
@@ -691,6 +777,17 @@ public sealed class UsersEndpointTests(PostgresFixture postgres)
         UserManager<AdminUser> users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
         AdminUser user = (await users.FindByIdAsync(userId.ToString()))!;
         (await users.AddToRoleAsync(user, role)).Succeeded.Should().BeTrue();
+    }
+
+    /// <summary>Disables in the database only: the user's session stays valid, so they are a super-admin who no longer counts as enabled.</summary>
+    private static async Task DisableWithoutEndingSessionAsync(WebApplicationFactory<Program> factory, Guid userId)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        UserManager<AdminUser> users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
+        AdminUser user = (await users.FindByIdAsync(userId.ToString()))!;
+        user.LockoutEnabled = true;
+        user.LockoutEnd = DateTimeOffset.MaxValue;
+        (await users.UpdateAsync(user)).Succeeded.Should().BeTrue();
     }
 
     private static async Task<string> SecurityStampAsync(WebApplicationFactory<Program> factory, Guid userId)

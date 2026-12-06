@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -51,12 +52,17 @@ internal static class UserClaimsEndpoints
             .ToList());
     }
 
-    internal static async Task<IResult> AddAsync(Guid id, UserClaimRequest request, UserManager<AdminUser> users)
+    internal static async Task<IResult> AddAsync(Guid id, UserClaimRequest request, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
         {
             return UsersModule.UserNotFound();
+        }
+
+        if (await UsersModule.CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
+        {
+            return notAllowed;
         }
 
         Dictionary<string, string[]> errors = Validate(request.Type, request.Value, "type", "value");
@@ -77,12 +83,17 @@ internal static class UserClaimsEndpoints
             : UsersModule.Failed(result);
     }
 
-    internal static async Task<IResult> ReplaceAsync(Guid id, ReplaceUserClaimRequest request, UserManager<AdminUser> users)
+    internal static async Task<IResult> ReplaceAsync(Guid id, ReplaceUserClaimRequest request, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
         {
             return UsersModule.UserNotFound();
+        }
+
+        if (await UsersModule.CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
+        {
+            return notAllowed;
         }
 
         Dictionary<string, string[]> errors = Validate(request.Type, request.Value, "type", "value");
@@ -127,12 +138,17 @@ internal static class UserClaimsEndpoints
         return Results.Ok(ToModel(replacement));
     }
 
-    internal static async Task<IResult> RemoveAsync(Guid id, UserClaimRequest request, UserManager<AdminUser> users)
+    internal static async Task<IResult> RemoveAsync(Guid id, UserClaimRequest request, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
         {
             return UsersModule.UserNotFound();
+        }
+
+        if (await UsersModule.CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
+        {
+            return notAllowed;
         }
 
         Dictionary<string, string[]> errors = Validate(request.Type, request.Value, "type", "value");

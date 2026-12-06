@@ -36,6 +36,7 @@ public sealed class UsersModule : IAdminModule
     /// <summary>Delete users permanently.</summary>
     public const string DeletePermission = "users.delete";
 
+    internal const string ManageOnlyHeld = "You can only manage users whose permissions you all hold.";
     internal const string CannotDeleteSelf = "You cannot delete your own account.";
     internal const string CannotDisableSelf = "You cannot disable your own account.";
     internal const string LastSuperAdmin = "At least one enabled super-admin must remain.";
@@ -191,6 +192,8 @@ public sealed class UsersModule : IAdminModule
         Guid id,
         UpdateUserRequest request,
         UserManager<AdminUser> users,
+        ClaimsPrincipal principal,
+        IAdminPermissionService permissions,
         IValidator<UserInput> validator,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -199,6 +202,11 @@ public sealed class UsersModule : IAdminModule
         if (user is null)
         {
             return UserNotFound();
+        }
+
+        if (await CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
+        {
+            return notAllowed;
         }
 
         ValidationResult validation = await validator.ValidateAsync(new UserInput(id, request.Email, request.DisplayName), cancellationToken).ConfigureAwait(false);
@@ -218,12 +226,17 @@ public sealed class UsersModule : IAdminModule
             : Results.ValidationProblem(ValidationMapping.ToErrors(updated.Errors, "email"));
     }
 
-    internal static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users)
+    internal static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users, IAdminPermissionService permissions)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
         {
             return UserNotFound();
+        }
+
+        if (await CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
+        {
+            return notAllowed;
         }
 
         if (string.Equals(users.GetUserId(principal), id.ToString(), StringComparison.OrdinalIgnoreCase))
@@ -241,12 +254,17 @@ public sealed class UsersModule : IAdminModule
         return result.Succeeded ? Results.NoContent() : Failed(result);
     }
 
-    internal static async Task<IResult> DisableAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users)
+    internal static async Task<IResult> DisableAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users, IAdminPermissionService permissions)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
         {
             return UserNotFound();
+        }
+
+        if (await CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
+        {
+            return notAllowed;
         }
 
         if (string.Equals(users.GetUserId(principal), id.ToString(), StringComparison.OrdinalIgnoreCase))
@@ -271,12 +289,17 @@ public sealed class UsersModule : IAdminModule
         return result.Succeeded ? Results.NoContent() : Failed(result);
     }
 
-    internal static async Task<IResult> EnableAsync(Guid id, UserManager<AdminUser> users)
+    internal static async Task<IResult> EnableAsync(Guid id, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
         {
             return UserNotFound();
+        }
+
+        if (await CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
+        {
+            return notAllowed;
         }
 
         user.LockoutEnd = null;
@@ -285,12 +308,17 @@ public sealed class UsersModule : IAdminModule
         return result.Succeeded ? Results.NoContent() : Failed(result);
     }
 
-    internal static async Task<IResult> ResetPasswordAsync(Guid id, ResetPasswordRequest request, UserManager<AdminUser> users)
+    internal static async Task<IResult> ResetPasswordAsync(Guid id, ResetPasswordRequest request, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
         {
             return UserNotFound();
+        }
+
+        if (await CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
+        {
+            return notAllowed;
         }
 
         if (string.IsNullOrEmpty(request.NewPassword))
@@ -305,7 +333,7 @@ public sealed class UsersModule : IAdminModule
             : Results.ValidationProblem(ValidationMapping.ToErrors(result.Errors, "newPassword"));
     }
 
-    internal static async Task<IResult> RevokeSessionsAsync(Guid id, UserManager<AdminUser> users)
+    internal static async Task<IResult> RevokeSessionsAsync(Guid id, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -313,17 +341,27 @@ public sealed class UsersModule : IAdminModule
             return UserNotFound();
         }
 
+        if (await CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
+        {
+            return notAllowed;
+        }
+
         // Ends the user's sessions at their next security stamp check.
         IdentityResult result = await users.UpdateSecurityStampAsync(user).ConfigureAwait(false);
         return result.Succeeded ? Results.NoContent() : Failed(result);
     }
 
-    internal static async Task<IResult> UnlockAsync(Guid id, UserManager<AdminUser> users)
+    internal static async Task<IResult> UnlockAsync(Guid id, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
         {
             return UserNotFound();
+        }
+
+        if (await CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
+        {
+            return notAllowed;
         }
 
         if (UserMapping.IsDisabled(user))
@@ -366,6 +404,38 @@ public sealed class UsersModule : IAdminModule
 
         IList<AdminUser> superAdmins = await users.GetUsersInRoleAsync(AdminPermissions.SuperAdminRole).ConfigureAwait(false);
         return !superAdmins.Any(u => u.Id != user.Id && !UserMapping.IsDisabled(u));
+    }
+
+    /// <summary>
+    /// R10: a caller may only change users whose permissions they all hold; a super-admin target needs a super-admin caller.
+    /// Returns the error result, or <see langword="null"/> when allowed. Acting on yourself always passes.
+    /// </summary>
+    internal static async Task<IResult?> CheckManageAsync(
+        ClaimsPrincipal principal,
+        AdminUser target,
+        UserManager<AdminUser> users,
+        IAdminPermissionService permissions)
+    {
+        AdminUser? caller = await users.GetUserAsync(principal).ConfigureAwait(false);
+        if (caller is null)
+        {
+            return Results.Forbid();
+        }
+
+        if (caller.Id == target.Id)
+        {
+            return null;
+        }
+
+        if (await users.IsInRoleAsync(target, AdminPermissions.SuperAdminRole).ConfigureAwait(false)
+            && !await users.IsInRoleAsync(caller, AdminPermissions.SuperAdminRole).ConfigureAwait(false))
+        {
+            return RuleViolation(ManageOnlyHeld);
+        }
+
+        IReadOnlySet<string> held = await permissions.GetGrantedAsync(caller).ConfigureAwait(false);
+        IReadOnlySet<string> targetHolds = await permissions.GetGrantedAsync(target).ConfigureAwait(false);
+        return targetHolds.IsSubsetOf(held) ? null : RuleViolation(ManageOnlyHeld);
     }
 
     internal static IResult UserNotFound() =>

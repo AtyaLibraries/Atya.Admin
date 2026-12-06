@@ -361,17 +361,22 @@ public sealed class UserAccountEndpointTests(PostgresFixture postgres)
     public async Task The_last_enabled_super_admin_cannot_be_locked_but_one_of_two_can()
     {
         await using DemoHostFactory factory = await CreateHostAsync();
-        Guid actorId = await CreateUserAsync(factory, "manager@example.test", "Manager", permissions: [AdminPermissions.AdminAccess, UsersModule.AdvancedPermission]);
+        string[] advanced = [AdminPermissions.AdminAccess, UsersModule.AdvancedPermission];
+        Guid managerId = await CreateUserAsync(factory, "manager@example.test", "Manager", permissions: advanced);
+        Guid otherId = await CreateUserAsync(factory, "other@example.test", "Other", permissions: advanced);
         Guid adminId = await IdOfAsync(factory, AdminEmail);
-        using HttpClient manager = await SignInAsync(factory, "manager@example.test");
-        UserAccount admin = await AccountOfAsync(manager, adminId);
+        await AddToRoleAsync(factory, otherId, AdminPermissions.SuperAdminRole);
+        using HttpClient other = await SignInAsync(factory, "other@example.test");
+        await DisableWithoutEndingSessionAsync(factory, otherId); // a super-admin who no longer counts as enabled
+        UserAccount admin = await AccountOfAsync(other, adminId);
 
-        HttpResponseMessage refused = await manager.PutAsJsonAsync(Url(adminId, "account"), ToRequest(admin) with { LockoutEnd = DateTimeOffset.UtcNow.AddHours(1) }, Ct);
+        HttpResponseMessage refused = await other.PutAsJsonAsync(Url(adminId, "account"), ToRequest(admin) with { LockoutEnd = DateTimeOffset.UtcNow.AddHours(1) }, Ct);
 
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await DetailAsync(refused)).Should().Be("At least one enabled super-admin must remain.");
 
-        await AddToRoleAsync(factory, actorId, AdminPermissions.SuperAdminRole);
+        await AddToRoleAsync(factory, managerId, AdminPermissions.SuperAdminRole);
+        using HttpClient manager = await SignInAsync(factory, "manager@example.test");
         HttpResponseMessage allowed = await manager.PutAsJsonAsync(Url(adminId, "account"), ToRequest(admin) with { LockoutEnd = DateTimeOffset.UtcNow.AddHours(1) }, Ct);
 
         allowed.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -637,6 +642,17 @@ public sealed class UserAccountEndpointTests(PostgresFixture postgres)
         using IServiceScope scope = factory.Services.CreateScope();
         UserManager<AdminUser> users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
         return (await users.FindByEmailAsync(email))!.Id;
+    }
+
+    /// <summary>Disables in the database only: the user's session stays valid, so they are a super-admin who no longer counts as enabled.</summary>
+    private static async Task DisableWithoutEndingSessionAsync(WebApplicationFactory<Program> factory, Guid userId)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        UserManager<AdminUser> users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
+        AdminUser user = (await users.FindByIdAsync(userId.ToString()))!;
+        user.LockoutEnabled = true;
+        user.LockoutEnd = DateTimeOffset.MaxValue;
+        (await users.UpdateAsync(user)).Succeeded.Should().BeTrue();
     }
 
     private static async Task AddToRoleAsync(WebApplicationFactory<Program> factory, Guid userId, string role)
