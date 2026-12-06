@@ -6,6 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- Matches the .NET 10.0.2xx SDK pinned in global.json. Without it, Visual Studio Insiders may restore with the
+         .NET 11 analysis level and write a v4 project.assets.json that the 10.0.2xx build cannot read
+         (MSB4018 NullReferenceException in ResolvePackageAssets; NuGet/Home#14745). -->
+    <SdkAnalysisLevel>10.0.200</SdkAnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <Deterministic>true</Deterministic>
     <IsPackable>false</IsPackable>
