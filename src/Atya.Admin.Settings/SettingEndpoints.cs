@@ -311,7 +311,7 @@ internal static class SettingEndpoints
         value.ValueKind switch
         {
             JsonValueKind.String => value.GetString(),
-            JsonValueKind.Number => value.TryGetInt64(out long number) ? number : value.GetDouble(),
+            JsonValueKind.Number => value.TryGetInt64(out long number) ? (object)number : value.GetDouble(), // (object): otherwise both branches become double
             JsonValueKind.True => true,
             JsonValueKind.False => false,
             JsonValueKind.Undefined or JsonValueKind.Null => null,

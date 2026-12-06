@@ -62,7 +62,7 @@ internal static class SettingJson
         return element.ValueKind switch
         {
             JsonValueKind.String => element.GetString(),
-            JsonValueKind.Number => element.TryGetInt64(out long number) ? number : element.GetDouble(),
+            JsonValueKind.Number => element.TryGetInt64(out long number) ? (object)number : element.GetDouble(), // (object): otherwise both branches become double
             JsonValueKind.True => true,
             JsonValueKind.False => false,
             _ => null,
