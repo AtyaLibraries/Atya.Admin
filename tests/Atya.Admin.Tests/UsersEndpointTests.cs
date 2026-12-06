@@ -437,7 +437,8 @@ public sealed class UsersEndpointTests(PostgresFixture postgres)
     {
         await using DemoHostFactory factory = await CreateHostAsync();
         Guid id = await CreateUserAsync(factory, "doomed@example.test", "Doomed", permissions: [AdminPermissions.AdminAccess, UsersModule.ReadPermission]);
-        await CreateUserAsync(factory, "deleter@example.test", "Deleter", permissions: [AdminPermissions.AdminAccess, UsersModule.DeletePermission]);
+        // R10: the deleter must hold everything the target holds.
+        await CreateUserAsync(factory, "deleter@example.test", "Deleter", permissions: [AdminPermissions.AdminAccess, UsersModule.ReadPermission, UsersModule.DeletePermission]);
         using HttpClient deleter = await SignInAsync(factory, "deleter@example.test");
 
         (await deleter.DeleteAsync(Url($"/{id}"), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
