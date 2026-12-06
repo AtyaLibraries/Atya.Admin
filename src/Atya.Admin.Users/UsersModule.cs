@@ -27,6 +27,9 @@ public sealed class UsersModule : IAdminModule
     /// <summary>View users.</summary>
     public const string ReadPermission = "users.read";
 
+    /// <summary>View and edit account internals (every user column and user claims).</summary>
+    public const string AdvancedPermission = "users.advanced";
+
     /// <summary>Create, edit, disable and reset passwords of users.</summary>
     public const string WritePermission = "users.write";
 
@@ -51,6 +54,7 @@ public sealed class UsersModule : IAdminModule
         ArgumentNullException.ThrowIfNull(contributions);
         contributions.Permission(new PermissionDefinition(ReadPermission, "View users"));
         contributions.Permission(new PermissionDefinition(WritePermission, "Manage users", IsDangerous: true));
+        contributions.Permission(new PermissionDefinition(AdvancedPermission, "View and edit account internals", IsDangerous: true));
         contributions.Navigation(new NavigationItem("users.list", "Users", "/users", Icon: "users", Group: "Access", Order: 10, Permission: ReadPermission));
     }
 
@@ -67,6 +71,12 @@ public sealed class UsersModule : IAdminModule
         group.MapPost("/{id:guid}/reset-password", ResetPasswordAsync).RequirePermission(WritePermission);
         group.MapPost("/{id:guid}/revoke-sessions", RevokeSessionsAsync).RequirePermission(WritePermission);
         group.MapPost("/{id:guid}/unlock", UnlockAsync).RequirePermission(WritePermission);
+        group.MapGet("/{id:guid}/account", UserAccountEndpoints.GetAsync).RequirePermission(AdvancedPermission);
+        group.MapPut("/{id:guid}/account", UserAccountEndpoints.UpdateAsync).RequirePermission(AdvancedPermission);
+        group.MapGet("/{id:guid}/claims", UserClaimsEndpoints.ListAsync).RequirePermission(AdvancedPermission);
+        group.MapPost("/{id:guid}/claims", UserClaimsEndpoints.AddAsync).RequirePermission(AdvancedPermission);
+        group.MapPut("/{id:guid}/claims", UserClaimsEndpoints.ReplaceAsync).RequirePermission(AdvancedPermission);
+        group.MapPost("/{id:guid}/claims/remove", UserClaimsEndpoints.RemoveAsync).RequirePermission(AdvancedPermission);
     }
 
     internal static async Task<IResult> ListAsync(
@@ -206,13 +216,9 @@ public sealed class UsersModule : IAdminModule
             return RuleViolation(CannotDisableSelf);
         }
 
-        if (!UserMapping.IsDisabled(user) && await users.IsInRoleAsync(user, AdminPermissions.SuperAdminRole).ConfigureAwait(false))
+        if (await IsLastEnabledSuperAdminAsync(users, user).ConfigureAwait(false))
         {
-            IList<AdminUser> superAdmins = await users.GetUsersInRoleAsync(AdminPermissions.SuperAdminRole).ConfigureAwait(false);
-            if (!superAdmins.Any(u => u.Id != user.Id && !UserMapping.IsDisabled(u)))
-            {
-                return RuleViolation(LastSuperAdmin);
-            }
+            return RuleViolation(LastSuperAdmin);
         }
 
         user.LockoutEnabled = true;
@@ -312,12 +318,24 @@ public sealed class UsersModule : IAdminModule
     private static async Task<UserResponse> ToResponseAsync(UserManager<AdminUser> users, AdminUser user, TimeProvider time) =>
         UserMapping.ToResponse(user, await RolesOfAsync(users, user).ConfigureAwait(false), time.GetUtcNow());
 
-    private static IResult UserNotFound() =>
+    /// <summary>True when <paramref name="user"/> is an enabled super-admin and no other enabled super-admin exists.</summary>
+    internal static async Task<bool> IsLastEnabledSuperAdminAsync(UserManager<AdminUser> users, AdminUser user)
+    {
+        if (UserMapping.IsDisabled(user) || !await users.IsInRoleAsync(user, AdminPermissions.SuperAdminRole).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        IList<AdminUser> superAdmins = await users.GetUsersInRoleAsync(AdminPermissions.SuperAdminRole).ConfigureAwait(false);
+        return !superAdmins.Any(u => u.Id != user.Id && !UserMapping.IsDisabled(u));
+    }
+
+    internal static IResult UserNotFound() =>
         Results.Problem(detail: "The user does not exist.", statusCode: StatusCodes.Status404NotFound, title: "Not found");
 
-    private static IResult RuleViolation(string detail) =>
+    internal static IResult RuleViolation(string detail) =>
         Results.Problem(detail: detail, statusCode: StatusCodes.Status400BadRequest, title: "The request breaks a rule");
 
-    private static IResult Failed(IdentityResult result) =>
+    internal static IResult Failed(IdentityResult result) =>
         Results.Problem(detail: string.Join(' ', result.Errors.Select(e => e.Description)), statusCode: StatusCodes.Status400BadRequest);
 }

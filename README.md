@@ -101,6 +101,7 @@ Startup fails with a coded error when the module set is wrong:
 - Modules declare permissions (`{moduleId}.{resource}.{action}`); the platform adds `admin.access`, required for everything except signing in and out.
 - Grants are Identity role claims (`atya.permission`) — no extra tables. The built-in role `super-admin` holds every permission, including ones added later.
 - The bootstrap admin is created as `super-admin`. On an existing install where nobody holds `super-admin`, startup grants it to the earliest-created user.
+- `users.advanced` (dangerous) unlocks account internals: every `AspNetUsers` column (never the password hash or security stamp) and user claims; user claims never grant admin permissions.
 - The server checks every request; the UI only hides what you can't use (`useCan`, `<Can>`, route `permission`).
 
 ## Design tokens
