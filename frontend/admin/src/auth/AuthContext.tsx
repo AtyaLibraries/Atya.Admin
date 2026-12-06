@@ -23,6 +23,8 @@ interface AuthContextValue {
   login(email: string, password: string, rememberMe: boolean): Promise<void>;
   logout(): Promise<void>;
   reload(): void;
+  /** Replaces the signed-in user, e.g. after a profile change. No-op when nobody is signed in. */
+  setUser(user: CurrentUser): void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -55,7 +57,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession({ status: "anonymous" });
   }, []);
 
-  const value = useMemo(() => ({ session, login, logout, reload }), [session, login, logout, reload]);
+  const setUser = useCallback((user: CurrentUser) => {
+    setSession((current) => (current.status === "authenticated" ? { status: "authenticated", user } : current));
+  }, []);
+
+  const value = useMemo(() => ({ session, login, logout, reload, setUser }), [session, login, logout, reload, setUser]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

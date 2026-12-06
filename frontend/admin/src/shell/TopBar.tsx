@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { LogOut, Menu, Moon, Rows3, Rows4, Sun } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { IconButton } from "../ui/Button";
@@ -56,7 +56,7 @@ export function TopBar({ onToggleNav, navOpen }: { onToggleNav: () => void; navO
         </IconButton>
 
         {user && (
-          <div className="ar-user">
+          <Link to="/account" className="ar-user" title="My account" aria-label="My account">
             <span className="ar-avatar" aria-hidden="true">
               {initials(user.displayName)}
             </span>
@@ -64,7 +64,7 @@ export function TopBar({ onToggleNav, navOpen }: { onToggleNav: () => void; navO
               <span className="ar-user__name">{user.displayName}</span>
               <span className="ar-user__email">{user.email}</span>
             </span>
-          </div>
+          </Link>
         )}
 
         <IconButton label="Sign out" onClick={signOut} disabled={signingOut}>

@@ -104,7 +104,7 @@ internal static class AuthEndpoints
             : TypedResults.Ok(ToResponse(user, await permissions.GetGrantedAsync(user).ConfigureAwait(false)));
     }
 
-    private static CurrentUserResponse ToResponse(AdminUser user, IReadOnlySet<string> permissions) =>
+    internal static CurrentUserResponse ToResponse(AdminUser user, IReadOnlySet<string> permissions) =>
         new(user.Id, user.Email ?? string.Empty, user.DisplayName ?? user.Email ?? string.Empty, permissions.Order(StringComparer.Ordinal).ToList());
 
     private static ProblemHttpResult Unauthorized(string detail) =>
