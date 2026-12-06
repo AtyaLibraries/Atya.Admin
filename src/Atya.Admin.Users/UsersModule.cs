@@ -36,6 +36,9 @@ public sealed class UsersModule : IAdminModule
     /// <summary>Delete users permanently.</summary>
     public const string DeletePermission = "users.delete";
 
+    /// <summary>Setting: page size of the user list when the request gives none.</summary>
+    public const string DefaultPageSizeSetting = "users.list.default-page-size";
+
     internal const string ManageOnlyHeld = "You can only manage users whose permissions you all hold.";
     internal const string CannotDeleteSelf = "You cannot delete your own account.";
     internal const string CannotDisableSelf = "You cannot disable your own account.";
@@ -61,6 +64,15 @@ public sealed class UsersModule : IAdminModule
         contributions.Permission(new PermissionDefinition(WritePermission, "Manage users", IsDangerous: true));
         contributions.Permission(new PermissionDefinition(DeletePermission, "Delete users", IsDangerous: true));
         contributions.Permission(new PermissionDefinition(AdvancedPermission, "View and edit account internals", IsDangerous: true));
+        contributions.Setting(new SettingDefinition(
+            DefaultPageSizeSetting,
+            "Default page size",
+            SettingType.Integer,
+            20L,
+            Description: "How many users the list shows per page when no page size is requested.",
+            Group: "List",
+            Min: 5,
+            Max: 100));
         contributions.Navigation(new NavigationItem("users.list", "Users", "/users", Icon: "users", Group: "Access", Order: 10, Permission: ReadPermission));
     }
 
@@ -90,21 +102,23 @@ public sealed class UsersModule : IAdminModule
         UserManager<AdminUser> users,
         IValidator<ListUsersQuery> validator,
         TimeProvider time,
+        IAdminSettings settings,
         CancellationToken cancellationToken,
         int page = PageRequest.DefaultPageNumber,
-        int pageSize = PageRequest.DefaultPageSize,
+        int? pageSize = null,
         string? search = null,
         string? sort = null,
         string? dir = null,
         string? role = null)
     {
-        ValidationResult validation = await validator.ValidateAsync(new ListUsersQuery(page, pageSize, search, sort, dir, role), cancellationToken).ConfigureAwait(false);
+        int effectivePageSize = pageSize ?? await settings.GetAsync<int>(DefaultPageSizeSetting, cancellationToken).ConfigureAwait(false);
+        ValidationResult validation = await validator.ValidateAsync(new ListUsersQuery(page, effectivePageSize, search, sort, dir, role), cancellationToken).ConfigureAwait(false);
         if (!validation.IsValid)
         {
             return Results.ValidationProblem(ValidationMapping.ToErrors(validation));
         }
 
-        PageRequest request = PageRequest.Create(page, pageSize).Value;
+        PageRequest request = PageRequest.Create(page, effectivePageSize).Value;
 
         IQueryable<AdminUser> query = users.Users.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search))

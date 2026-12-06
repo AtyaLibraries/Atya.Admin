@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Atya.Admin.Tests;
 
@@ -11,7 +13,8 @@ namespace Atya.Admin.Tests;
 internal sealed class DemoHostFactory(
     string connectionString,
     IReadOnlyDictionary<string, string?>? settings = null,
-    string environment = "Development")
+    string environment = "Development",
+    Action<IServiceCollection>? configureServices = null)
     : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -31,6 +34,11 @@ internal sealed class DemoHostFactory(
         }
 
         builder.UseEnvironment(environment);
+        if (configureServices is not null)
+        {
+            builder.ConfigureTestServices(configureServices);
+        }
+
         builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(values));
     }
 }

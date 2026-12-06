@@ -72,4 +72,13 @@ public static class AdminErrorIds
 
     /// <summary>A navigation item requires an undeclared permission.</summary>
     public const string UndeclaredNavigationPermission = "ADM0010";
+
+    /// <summary>A setting key is malformed, does not start with its module id, or looks like a secret.</summary>
+    public const string InvalidSettingKey = "ADM0011";
+
+    /// <summary>Two settings share a key.</summary>
+    public const string DuplicateSetting = "ADM0012";
+
+    /// <summary>A setting definition is invalid: bad default, Choice without options, Min above Max, or an undeclared permission.</summary>
+    public const string InvalidSettingDefinition = "ADM0013";
 }

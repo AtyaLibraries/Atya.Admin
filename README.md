@@ -12,6 +12,7 @@ A modular admin platform for new ASP.NET Core 10 applications: React admin UI (A
 | `src/Atya.Admin.SystemInfo` | Example module `system`: System page and `/api/admin/system/info` |
 | `src/Atya.Admin.Users` | Module `users`: Users page and `/api/admin/users` (list, create, edit, disable, reset password) |
 | `src/Atya.Admin.Access` | Module `access`: roles, the permission matrix and assigning roles to users (`/api/admin/access`) |
+| `src/Atya.Admin.Settings` | Module `settings`: typed settings that modules declare, the Settings page, change history (`/api/admin/settings`). Owns the database schema `settings` |
 | `src/Atya.Admin.Ui` | Ships the built admin UI as static web assets under `/admin` |
 | `frontend/admin` | Admin UI source: React + TypeScript + Vite, Arcline tokens |
 | `samples/Atya.Admin.DemoHost` | Demo web app that uses the platform |
@@ -96,6 +97,9 @@ Startup fails with a coded error when the module set is wrong:
 | ADM0008 | A permission name is malformed or does not start with its module id |
 | ADM0009 | A module endpoint has no permission of its own, or requires an undeclared one |
 | ADM0010 | A navigation item requires an undeclared permission |
+| ADM0011 | A setting key is malformed, does not start with its module id, or looks like a secret |
+| ADM0012 | A setting is declared twice |
+| ADM0013 | A setting definition is invalid (bad default, Choice without options, Min above Max, undeclared permission) |
 
 ## Permissions
 
@@ -109,6 +113,38 @@ Startup fails with a coded error when the module set is wrong:
 - Anti-escalation: you can only grant or remove permissions you hold, rename or delete roles whose permissions you all hold, and assign or remove roles whose permissions you all hold (`super-admin` only by a super-admin). Only changed items are checked.
 - `super-admin` is read-only (no rename, delete or permission edits). You cannot change your own roles, the last enabled super-admin cannot lose the role, and a role edit that would leave you without `admin.access` is refused. Only declared permissions can be granted; stale claims are shown as unknown and dropped on save.
 - The server checks every request; the UI only hides what you can't use (`useCan`, `<Can>`, route `permission`).
+
+## Settings
+
+Settings are typed values that modules declare and administrators change on the Settings page (module `settings`), with history. Register `SettingsModule` to use them; without it `IAdminSettings` returns the declared defaults.
+
+```csharp
+// in Contribute()
+contributions.Setting(new SettingDefinition(
+    "orders.checkout.max-items", "Maximum items per order", SettingType.Integer, 50L,
+    Description: "Orders with more items are refused.", Group: "Checkout", Min: 1, Max: 500));
+
+// anywhere: inject IAdminSettings (singleton, cached)
+int max = await settings.GetAsync<int>("orders.checkout.max-items", cancellationToken);
+```
+
+- Key: `{moduleId}.{group}.{name}` in lowercase dot/kebab segments. Types: `String`, `Text`, `Integer` (default is a `long`), `Boolean`, `Choice` (needs `Options`). `Permission` adds a permission needed to change the setting on top of `settings.write`.
+- The default must pass the setting's own validation; mistakes fail at startup (ADM0011-ADM0013).
+- **No secrets.** Values are stored unencrypted and shown to administrators; keys containing `password`, `secret`, `token`, `apikey`, `connectionstring` or `private-key` are refused. Keep secrets in configuration, user secrets or a vault.
+- Saves use optimistic concurrency (`version`), and every save or reset writes a history row in the same transaction. Saving the current value changes nothing.
+- Values of settings that are no longer declared stay in the table and are ignored.
+- Single instance: stored values are cached in memory and the cache is dropped on every write on that server. With several servers, the others see a change after they restart.
+
+## Module databases
+
+Every module that stores data owns one PostgreSQL schema (the Settings module owns `settings`, the platform owns `identity`). A module registers an `IAdminModuleDatabase`; startup applies it after the identity migration whenever migrations run. Its DbContext shares the platform connection and keeps its history in its own schema:
+
+```csharp
+services.AddDbContext<OrdersDbContext>((provider, options) => AdminDatabase.Configure(options, provider, "orders"));
+services.AddSingleton<IAdminModuleDatabase, OrdersModuleDatabase>(); // Schema => "orders"; MigrateAsync => db.Database.MigrateAsync
+```
+
+Use `AdminDatabase.ConfigureDesignTime(options, "orders")` in the `IDesignTimeDbContextFactory` so `dotnet ef` works without a database. See `src/Atya.Admin.Settings` for a complete example.
 
 ## Design tokens
 
@@ -128,4 +164,10 @@ PostgreSQL integration tests are skipped automatically when Docker is not runnin
 ```powershell
 dotnet tool restore
 dotnet ef migrations add <Name> --project src/Atya.Admin.AspNetCore --startup-project src/Atya.Admin.AspNetCore --context AdminIdentityDbContext --output-dir Identity/Migrations
+```
+
+A module with its own schema has its own migrations. For example, the Settings module:
+
+```powershell
+dotnet ef migrations add <Name> --project src/Atya.Admin.Settings --startup-project src/Atya.Admin.Settings --context SettingsDbContext --output-dir Migrations
 ```

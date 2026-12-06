@@ -18,6 +18,9 @@ public interface IAdminManifest
 
     /// <summary>Gets every declared permission (platform and modules), sorted by name.</summary>
     IReadOnlyList<PermissionDefinition> Permissions { get; }
+
+    /// <summary>Gets every declared setting with its module, in module order and declaration order.</summary>
+    IReadOnlyList<AdminSettingInfo> Settings { get; }
 }
 
 /// <summary>
@@ -33,7 +36,8 @@ internal sealed class AdminManifest(
     IReadOnlyList<IAdminModule> modules,
     IReadOnlyList<AdminModuleInfo> moduleInfos,
     IReadOnlyList<NavigationItem> navigation,
-    IReadOnlyList<PermissionDefinition> permissions) : IAdminManifest
+    IReadOnlyList<PermissionDefinition> permissions,
+    IReadOnlyList<AdminSettingInfo> settings) : IAdminManifest
 {
     public string PlatformVersion { get; } = VersionOf(typeof(AdminManifest).Assembly);
 
@@ -42,6 +46,8 @@ internal sealed class AdminManifest(
     public IReadOnlyList<NavigationItem> Navigation => navigation;
 
     public IReadOnlyList<PermissionDefinition> Permissions => permissions;
+
+    public IReadOnlyList<AdminSettingInfo> Settings => settings;
 
     /// <summary>Module instances in dependency order, for endpoint mapping.</summary>
     internal IReadOnlyList<IAdminModule> ModuleInstances => modules;
