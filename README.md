@@ -10,6 +10,7 @@ A modular admin platform for new ASP.NET Core 10 applications: React admin UI (A
 |---|---|
 | `src/Atya.Admin.AspNetCore` | Core runtime: `AddAtyaAdmin()` / `MapAtyaAdmin()`, Identity (schema `identity`), auth API |
 | `src/Atya.Admin.SystemInfo` | Example module `system`: System page and `/api/admin/system/info` |
+| `src/Atya.Admin.Users` | Module `users`: Users page and `/api/admin/users` (list, create, edit, disable, reset password) |
 | `src/Atya.Admin.Ui` | Ships the built admin UI as static web assets under `/admin` |
 | `frontend/admin` | Admin UI source: React + TypeScript + Vite, Arcline tokens |
 | `samples/Atya.Admin.DemoHost` | Demo web app that uses the platform |

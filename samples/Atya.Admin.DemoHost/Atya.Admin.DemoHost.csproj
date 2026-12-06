@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Atya.Admin.AspNetCore\Atya.Admin.AspNetCore.csproj" />
     <ProjectReference Include="..\..\src\Atya.Admin.SystemInfo\Atya.Admin.SystemInfo.csproj" />
+    <ProjectReference Include="..\..\src\Atya.Admin.Users\Atya.Admin.Users.csproj" />
     <ProjectReference Include="..\..\src\Atya.Admin.Ui\Atya.Admin.Ui.csproj" />
   </ItemGroup>
 

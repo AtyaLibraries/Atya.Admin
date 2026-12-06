@@ -63,6 +63,15 @@ internal static class AuthEndpoints
 
         if (result.IsLockedOut)
         {
+            // A disabled account (locked out forever) is only reported to someone who knows the password,
+            // so the message cannot be used to find out which emails exist or are disabled.
+            if (user.LockoutEnd == DateTimeOffset.MaxValue)
+            {
+                return await users.CheckPasswordAsync(user, request.Password!).ConfigureAwait(false)
+                    ? Unauthorized("This account is disabled.")
+                    : Unauthorized(InvalidCredentials);
+            }
+
             return Unauthorized("This account is locked after too many failed attempts. Try again later.");
         }
 

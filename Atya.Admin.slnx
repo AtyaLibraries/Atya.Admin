@@ -12,6 +12,7 @@
     <Project Path="src/Atya.Admin.AspNetCore/Atya.Admin.AspNetCore.csproj" />
     <Project Path="src/Atya.Admin.SystemInfo/Atya.Admin.SystemInfo.csproj" />
     <Project Path="src/Atya.Admin.Ui/Atya.Admin.Ui.csproj" />
+    <Project Path="src/Atya.Admin.Users/Atya.Admin.Users.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Atya.Admin.Tests/Atya.Admin.Tests.csproj" />
