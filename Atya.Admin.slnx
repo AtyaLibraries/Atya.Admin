@@ -9,6 +9,7 @@
     <Project Path="samples/Atya.Admin.DemoHost/Atya.Admin.DemoHost.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Atya.Admin.Access/Atya.Admin.Access.csproj" />
     <Project Path="src/Atya.Admin.AspNetCore/Atya.Admin.AspNetCore.csproj" />
     <Project Path="src/Atya.Admin.SystemInfo/Atya.Admin.SystemInfo.csproj" />
     <Project Path="src/Atya.Admin.Ui/Atya.Admin.Ui.csproj" />

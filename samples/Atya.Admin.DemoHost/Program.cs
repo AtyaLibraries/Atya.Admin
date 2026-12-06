@@ -1,4 +1,5 @@
 using Atya.Admin;
+using Atya.Admin.Access;
 using Atya.Admin.SystemInfo;
 using Atya.Admin.Users;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -7,7 +8,8 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddAtyaAdmin(admin => admin
     .AddModule<SystemInfoModule>()
-    .AddModule<UsersModule>());
+    .AddModule<UsersModule>()
+    .AddModule<AccessModule>());
 
 WebApplication app = builder.Build();
 

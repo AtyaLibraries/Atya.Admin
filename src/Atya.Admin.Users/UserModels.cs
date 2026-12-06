@@ -44,7 +44,7 @@ public sealed record UpdateUserRequest(string? Email, string? DisplayName);
 public sealed record ResetPasswordRequest(string? NewPassword);
 
 /// <summary>Query of <c>GET /api/admin/users</c>.</summary>
-internal sealed record ListUsersQuery(int Page, int PageSize, string? Search, string? Sort, string? Dir);
+internal sealed record ListUsersQuery(int Page, int PageSize, string? Search, string? Sort, string? Dir, string? Role = null);
 
 /// <summary>Email and display name to validate; <paramref name="ExistingId"/> is the user being edited, if any.</summary>
 internal sealed record UserInput(Guid? ExistingId, string? Email, string? DisplayName);
