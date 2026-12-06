@@ -15,6 +15,53 @@ internal static class UserRoleEndpoints
         return user is null ? AccessRules.UserNotFound() : Results.Ok(await RolesOfAsync(user, users, roles).ConfigureAwait(false));
     }
 
+    internal static async Task<IResult> EffectivePermissionsAsync(
+        Guid userId,
+        UserManager<AdminUser> users,
+        RoleManager<AdminRole> roles,
+        IAdminManifest manifest)
+    {
+        AdminUser? user = await users.FindByIdAsync(userId.ToString()).ConfigureAwait(false);
+        if (user is null)
+        {
+            return AccessRules.UserNotFound();
+        }
+
+        // Same rule as IAdminPermissionService: a super-admin holds every declared permission, otherwise the union of role grants.
+        var sources = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+        foreach (string roleName in await users.GetRolesAsync(user).ConfigureAwait(false))
+        {
+            if (string.Equals(roleName, AdminPermissions.SuperAdminRole, StringComparison.Ordinal))
+            {
+                sources = manifest.Permissions.ToDictionary(p => p.Name, _ => new SortedSet<string>(StringComparer.Ordinal) { AdminPermissions.SuperAdminRole }, StringComparer.Ordinal);
+                break;
+            }
+
+            if (await roles.FindByNameAsync(roleName).ConfigureAwait(false) is not { } role)
+            {
+                continue;
+            }
+
+            (string[] known, _) = await AccessRules.PermissionsOfAsync(role, roles, manifest).ConfigureAwait(false);
+            foreach (string permission in known)
+            {
+                if (!sources.TryGetValue(permission, out SortedSet<string>? set))
+                {
+                    sources[permission] = set = new SortedSet<string>(StringComparer.Ordinal);
+                }
+
+                set.Add(roleName);
+            }
+        }
+
+        EffectivePermissionResponse[] result = manifest.Permissions
+            .Where(p => sources.ContainsKey(p.Name))
+            .OrderBy(p => p.Name, StringComparer.Ordinal)
+            .Select(p => new EffectivePermissionResponse(p.Name, p.DisplayName, p.IsDangerous, sources[p.Name].ToArray()))
+            .ToArray();
+        return Results.Ok(result);
+    }
+
     internal static async Task<IResult> SetAsync(
         Guid userId,
         SetUserRolesRequest request,

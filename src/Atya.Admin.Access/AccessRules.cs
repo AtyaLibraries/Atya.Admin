@@ -24,6 +24,9 @@ internal static partial class AccessRules
     internal const string LastSuperAdmin = "At least one enabled super-admin must remain.";
     internal const string OwnAdminAccess = "This change would remove your own admin access.";
     internal const string Conflict = "Someone else changed this role. Reload and try again.";
+    internal const int MaxDescriptionLength = 256;
+    internal const string BuiltInDescription = "Built-in role that holds every permission.";
+    internal const string DescriptionTooLong = "Description must be at most 256 characters.";
     internal const string NameRequired = "Enter a role name.";
     internal const string NameTooLong = "Role name must be at most 64 characters.";
     internal const string NameCharacters = "Use only letters, digits, spaces, - and _.";

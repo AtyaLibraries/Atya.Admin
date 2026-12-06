@@ -33,6 +33,10 @@ public sealed class UsersModule : IAdminModule
     /// <summary>Create, edit, disable and reset passwords of users.</summary>
     public const string WritePermission = "users.write";
 
+    /// <summary>Delete users permanently.</summary>
+    public const string DeletePermission = "users.delete";
+
+    internal const string CannotDeleteSelf = "You cannot delete your own account.";
     internal const string CannotDisableSelf = "You cannot disable your own account.";
     internal const string LastSuperAdmin = "At least one enabled super-admin must remain.";
     internal const string UnlockDisabled = "This account is disabled. Enable it instead.";
@@ -54,6 +58,7 @@ public sealed class UsersModule : IAdminModule
         ArgumentNullException.ThrowIfNull(contributions);
         contributions.Permission(new PermissionDefinition(ReadPermission, "View users"));
         contributions.Permission(new PermissionDefinition(WritePermission, "Manage users", IsDangerous: true));
+        contributions.Permission(new PermissionDefinition(DeletePermission, "Delete users", IsDangerous: true));
         contributions.Permission(new PermissionDefinition(AdvancedPermission, "View and edit account internals", IsDangerous: true));
         contributions.Navigation(new NavigationItem("users.list", "Users", "/users", Icon: "users", Group: "Access", Order: 10, Permission: ReadPermission));
     }
@@ -66,6 +71,7 @@ public sealed class UsersModule : IAdminModule
         group.MapGet("/{id:guid}", GetAsync).RequirePermission(ReadPermission);
         group.MapPost("/", CreateAsync).RequirePermission(WritePermission);
         group.MapPut("/{id:guid}", UpdateAsync).RequirePermission(WritePermission);
+        group.MapDelete("/{id:guid}", DeleteAsync).RequirePermission(DeletePermission);
         group.MapPost("/{id:guid}/disable", DisableAsync).RequirePermission(WritePermission);
         group.MapPost("/{id:guid}/enable", EnableAsync).RequirePermission(WritePermission);
         group.MapPost("/{id:guid}/reset-password", ResetPasswordAsync).RequirePermission(WritePermission);
@@ -210,6 +216,29 @@ public sealed class UsersModule : IAdminModule
         return updated.Succeeded
             ? Results.Ok(await ToResponseAsync(users, user, time).ConfigureAwait(false))
             : Results.ValidationProblem(ValidationMapping.ToErrors(updated.Errors, "email"));
+    }
+
+    internal static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users)
+    {
+        AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
+        if (user is null)
+        {
+            return UserNotFound();
+        }
+
+        if (string.Equals(users.GetUserId(principal), id.ToString(), StringComparison.OrdinalIgnoreCase))
+        {
+            return RuleViolation(CannotDeleteSelf);
+        }
+
+        if (await IsLastEnabledSuperAdminAsync(users, user).ConfigureAwait(false))
+        {
+            return RuleViolation(LastSuperAdmin);
+        }
+
+        // Removes the user's claims, roles, logins and tokens with them.
+        IdentityResult result = await users.DeleteAsync(user).ConfigureAwait(false);
+        return result.Succeeded ? Results.NoContent() : Failed(result);
     }
 
     internal static async Task<IResult> DisableAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users)

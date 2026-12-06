@@ -436,6 +436,59 @@ public sealed class UsersEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Deleting_a_user_removes_them_and_their_roles_and_sessions()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        Guid id = await CreateUserAsync(factory, "doomed@example.test", "Doomed", permissions: [AdminPermissions.AdminAccess, UsersModule.ReadPermission]);
+        await CreateUserAsync(factory, "deleter@example.test", "Deleter", permissions: [AdminPermissions.AdminAccess, UsersModule.DeletePermission]);
+        using HttpClient deleter = await SignInAsync(factory, "deleter@example.test");
+
+        (await deleter.DeleteAsync(Url($"/{id}"), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+        (await admin.GetAsync(Url($"/{id}"), Ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await admin.DeleteAsync(Url($"/{id}"), Ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using HttpClient ghost = NewClient(factory);
+        (await ghost.PostAsJsonAsync(Login, new LoginRequest("doomed@example.test", Password), Ct)).IsSuccessStatusCode.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Deleting_yourself_or_the_last_enabled_super_admin_is_refused()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        Guid actorId = await CreateUserAsync(factory, "deleter@example.test", "Deleter", permissions: [AdminPermissions.AdminAccess, UsersModule.DeletePermission]);
+        Guid adminId = await IdOfAsync(factory, AdminEmail);
+        using HttpClient deleter = await SignInAsync(factory, "deleter@example.test");
+
+        HttpResponseMessage self = await deleter.DeleteAsync(Url($"/{actorId}"), Ct);
+        self.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await DetailAsync(self)).Should().Be("You cannot delete your own account.");
+
+        HttpResponseMessage last = await deleter.DeleteAsync(Url($"/{adminId}"), Ct);
+        last.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await DetailAsync(last)).Should().Be("At least one enabled super-admin must remain.");
+
+        // With a second enabled super-admin, one may be deleted.
+        Guid second = await CreateUserAsync(factory, "second@example.test", "Second");
+        await AddToRoleAsync(factory, second, AdminPermissions.SuperAdminRole);
+        (await deleter.DeleteAsync(Url($"/{adminId}"), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task Deleting_a_user_needs_the_delete_permission()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        Guid id = await CreateUserAsync(factory, "target@example.test", "Target");
+        await CreateUserAsync(factory, "writer@example.test", "Writer", permissions: [AdminPermissions.AdminAccess, UsersModule.WritePermission]);
+        using HttpClient writer = await SignInAsync(factory, "writer@example.test");
+
+        (await writer.DeleteAsync(Url($"/{id}"), Ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        factory.Services.GetRequiredService<IAdminManifest>().Permissions
+            .Should().Contain(p => p.Name == UsersModule.DeletePermission && p.IsDangerous && p.DisplayName == "Delete users");
+    }
+
+    [Fact]
     public async Task Disabling_a_user_ends_their_existing_session()
     {
         await using DemoHostFactory baseFactory = await CreateHostAsync();

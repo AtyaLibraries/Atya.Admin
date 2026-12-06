@@ -103,6 +103,7 @@ Startup fails with a coded error when the module set is wrong:
 - Grants are Identity role claims (`atya.permission`) — no extra tables. The built-in role `super-admin` holds every permission, including ones added later.
 - The bootstrap admin is created as `super-admin`. On an existing install where nobody holds `super-admin`, startup grants it to the earliest-created user.
 - `users.advanced` (dangerous) unlocks account internals: every `AspNetUsers` column (never the password hash or security stamp) and user claims; user claims never grant admin permissions.
+- `users.delete` (dangerous) deletes users permanently; you cannot delete yourself or the last enabled super-admin.
 - Roles are managed by the `access` module (`access.roles.read`, `.write`, `.assign`; the last two are dangerous). Permissions come only through roles, never through user claims.
 - Anti-escalation: you can only grant or remove permissions you hold, rename or delete roles whose permissions you all hold, and assign or remove roles whose permissions you all hold (`super-admin` only by a super-admin). Only changed items are checked.
 - `super-admin` is read-only (no rename, delete or permission edits). You cannot change your own roles, the last enabled super-admin cannot lose the role, and a role edit that would leave you without `admin.access` is refused. Only declared permissions can be granted; stale claims are shown as unknown and dropped on save.

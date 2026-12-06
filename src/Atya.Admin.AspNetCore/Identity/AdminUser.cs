@@ -22,4 +22,6 @@ public sealed class AdminUser : IdentityUser<Guid>
 /// </summary>
 public sealed class AdminRole : IdentityRole<Guid>
 {
+    /// <summary>Gets or sets what the role is for (at most 256 characters), or <see langword="null"/>.</summary>
+    public string? Description { get; set; }
 }

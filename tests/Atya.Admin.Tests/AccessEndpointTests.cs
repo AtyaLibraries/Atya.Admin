@@ -474,6 +474,146 @@ public sealed class AccessEndpointTests(PostgresFixture postgres)
         (await nobody.GetAsync(Url($"/users/{anyId}/roles"), Ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    [Fact]
+    public async Task Effective_permissions_list_the_source_roles_and_match_the_permission_service()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+        (_, string readers) = await SeedRoleAsync(factory, "Readers", Access, UsersRead, "legacy.thing.read");
+        (_, string editors) = await SeedRoleAsync(factory, "Editors", UsersRead, UsersWrite);
+        Guid mixed = await CreateUserAsync(factory, "mixed@example.test");
+        await AddToRoleAsync(factory, mixed, readers);
+        await AddToRoleAsync(factory, mixed, editors);
+        Guid none = await CreateUserAsync(factory, "none@example.test");
+        Guid adminId = await IdOfAsync(factory, AdminEmail);
+
+        EffectivePermissionResponse[] mixedResult = (await admin.GetFromJsonAsync<EffectivePermissionResponse[]>(Url($"/users/{mixed}/effective-permissions"), Ct))!;
+        mixedResult.Select(p => p.Name).Should().Equal(Access, UsersRead, UsersWrite);
+        mixedResult.Single(p => p.Name == UsersRead).Sources.Should().Equal("Editors", "Readers");
+        mixedResult.Single(p => p.Name == UsersWrite).Sources.Should().Equal("Editors");
+        mixedResult.Single(p => p.Name == UsersWrite).IsDangerous.Should().BeTrue();
+        mixedResult.Single(p => p.Name == UsersRead).DisplayName.Should().Be("View users");
+
+        EffectivePermissionResponse[] superResult = (await admin.GetFromJsonAsync<EffectivePermissionResponse[]>(Url($"/users/{adminId}/effective-permissions"), Ct))!;
+        superResult.Should().OnlyContain(p => p.Sources.Count == 1 && p.Sources[0] == "super-admin");
+        superResult.Select(p => p.Name).Should().BeEquivalentTo(DeclaredPermissions(factory));
+        superResult.Select(p => p.Name).Should().BeInAscendingOrder(StringComparer.Ordinal);
+
+        (await admin.GetFromJsonAsync<EffectivePermissionResponse[]>(Url($"/users/{none}/effective-permissions"), Ct))!.Should().BeEmpty();
+        (await admin.GetAsync(Url($"/users/{Guid.NewGuid()}/effective-permissions"), Ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Same answer as the permission service the server authorizes with.
+        foreach ((Guid id, EffectivePermissionResponse[] result) in new[] { (mixed, mixedResult), (adminId, superResult), (none, Array.Empty<EffectivePermissionResponse>()) })
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            UserManager<AdminUser> users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
+            IAdminPermissionService service = scope.ServiceProvider.GetRequiredService<IAdminPermissionService>();
+            IReadOnlySet<string> granted = await service.GetGrantedAsync((await users.FindByIdAsync(id.ToString()))!);
+            result.Select(p => p.Name).Should().BeEquivalentTo(granted);
+        }
+    }
+
+    [Fact]
+    public async Task Effective_permissions_need_roles_read()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        await CreateUserAsync(factory, "nobody@example.test", Access);
+        using HttpClient nobody = await SignInAsync(factory, "nobody@example.test");
+
+        (await nobody.GetAsync(Url($"/users/{Guid.NewGuid()}/effective-permissions"), Ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Role_description_is_trimmed_validated_and_fixed_for_super_admin()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+
+        HttpResponseMessage created = await admin.PostAsJsonAsync(Url("/roles"), new CreateRoleRequest("Described", [], "  Reads things.  "), Ct);
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+        RoleResponse role = (await created.Content.ReadFromJsonAsync<RoleResponse>(Ct))!;
+        role.Description.Should().Be("Reads things.");
+
+        (await CreateRoleAsync(admin, "Plain")).Description.Should().BeNull();
+        HttpResponseMessage blank = await admin.PostAsJsonAsync(Url("/roles"), new CreateRoleRequest("Blank", [], "   "), Ct);
+        (await blank.Content.ReadFromJsonAsync<RoleResponse>(Ct))!.Description.Should().BeNull();
+
+        HttpResponseMessage tooLong = await admin.PostAsJsonAsync(Url("/roles"), new CreateRoleRequest("Long", [], new string('x', 257)), Ct);
+        tooLong.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ErrorsAsync(tooLong, "description")).Should().Equal("Description must be at most 256 characters.");
+        (await admin.PostAsJsonAsync(Url("/roles"), new CreateRoleRequest("Max", [], new string('x', 256)), Ct)).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        HttpResponseMessage updated = await admin.PutAsJsonAsync(Url($"/roles/{role.Id}"), new UpdateRoleRequest("Described", [], role.ConcurrencyStamp, "New text"), Ct);
+        RoleResponse after = (await updated.Content.ReadFromJsonAsync<RoleResponse>(Ct))!;
+        after.Description.Should().Be("New text");
+        HttpResponseMessage cleared = await admin.PutAsJsonAsync(Url($"/roles/{role.Id}"), new UpdateRoleRequest("Described", [], after.ConcurrencyStamp, ""), Ct);
+        (await cleared.Content.ReadFromJsonAsync<RoleResponse>(Ct))!.Description.Should().BeNull();
+        HttpResponseMessage longUpdate = await admin.PutAsJsonAsync(Url($"/roles/{role.Id}"), new UpdateRoleRequest("Described", [], after.ConcurrencyStamp, new string('x', 257)), Ct);
+        (await ErrorsAsync(longUpdate, "description")).Should().Equal("Description must be at most 256 characters.");
+
+        (await GetRoleAsync(admin, (await admin.GetFromJsonAsync<RoleResponse[]>(Url("/roles"), Ct))![0].Id)).Description.Should().Be("Built-in role that holds every permission.");
+    }
+
+    [Fact]
+    public async Task Duplicate_copies_permissions_and_description_but_not_stale_claims_or_members()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+        Guid userId = await CreateUserAsync(factory, "alice@example.test");
+        RoleResponse source = (await (await admin.PostAsJsonAsync(Url("/roles"), new CreateRoleRequest("Source", [UsersRead, UsersWrite], "Original"), Ct)).Content.ReadFromJsonAsync<RoleResponse>(Ct))!;
+        await AddToRoleAsync(factory, userId, "Source");
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            RoleManager<AdminRole> roles = scope.ServiceProvider.GetRequiredService<RoleManager<AdminRole>>();
+            await roles.AddClaimAsync((await roles.FindByIdAsync(source.Id.ToString()))!, new Claim(AdminPermissions.ClaimType, "legacy.thing.read"));
+        }
+
+        HttpResponseMessage response = await admin.PostAsJsonAsync(Url($"/roles/{source.Id}/duplicate"), new DuplicateRoleRequest(" Source copy "), Ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        RoleResponse copy = (await response.Content.ReadFromJsonAsync<RoleResponse>(Ct))!;
+        response.Headers.Location!.ToString().Should().EndWith($"/api/admin/access/roles/{copy.Id}");
+        copy.Id.Should().NotBe(source.Id);
+        copy.Name.Should().Be("Source copy");
+        copy.Description.Should().Be("Original");
+        copy.Permissions.Should().Equal(UsersRead, UsersWrite);
+        copy.UnknownPermissions.Should().BeEmpty();
+        copy.UserCount.Should().Be(0);
+        (await GetRoleAsync(admin, source.Id)).UnknownPermissions.Should().Equal("legacy.thing.read");
+
+        HttpResponseMessage taken = await admin.PostAsJsonAsync(Url($"/roles/{source.Id}/duplicate"), new DuplicateRoleRequest("source COPY"), Ct);
+        taken.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ErrorsAsync(taken, "name")).Should().Equal("A role with this name already exists.");
+        (await admin.PostAsJsonAsync(Url($"/roles/{source.Id}/duplicate"), new DuplicateRoleRequest(null), Ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await admin.PostAsJsonAsync(Url($"/roles/{Guid.NewGuid()}/duplicate"), new DuplicateRoleRequest("Whatever"), Ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Duplicate_follows_R3_and_R2_and_needs_roles_write()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+        await CreateUserAsync(factory, "manager@example.test", Access, RolesRead, RolesWrite, UsersRead);
+        await CreateUserAsync(factory, "reader@example.test", Access, RolesRead);
+        using HttpClient manager = await SignInAsync(factory, "manager@example.test");
+        using HttpClient reader = await SignInAsync(factory, "reader@example.test");
+        RoleResponse big = await CreateRoleAsync(admin, "Big", UsersRead, UsersWrite);
+        RoleResponse small = await CreateRoleAsync(admin, "Small", UsersRead);
+        Guid superAdminId = (await admin.GetFromJsonAsync<RoleResponse[]>(Url("/roles"), Ct))![0].Id;
+
+        HttpResponseMessage builtIn = await admin.PostAsJsonAsync(Url($"/roles/{superAdminId}/duplicate"), new DuplicateRoleRequest("Boss"), Ct);
+        builtIn.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await DetailAsync(builtIn)).Should().Be("The built-in super-admin role cannot be changed.");
+
+        // Escalation attempt: copy a role that holds more than the caller, then own it.
+        HttpResponseMessage escalate = await manager.PostAsJsonAsync(Url($"/roles/{big.Id}/duplicate"), new DuplicateRoleRequest("Big copy"), Ct);
+        escalate.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await DetailAsync(escalate)).Should().Be("You can only change roles whose permissions you all hold.");
+        (await manager.PostAsJsonAsync(Url($"/roles/{small.Id}/duplicate"), new DuplicateRoleRequest("Small copy"), Ct)).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        (await reader.PostAsJsonAsync(Url($"/roles/{small.Id}/duplicate"), new DuplicateRoleRequest("Nope"), Ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
     private static string[] DeclaredPermissions(DemoHostFactory factory) =>
         factory.Services.GetRequiredService<IAdminManifest>().Permissions.Select(p => p.Name).ToArray();
 
