@@ -63,3 +63,59 @@ export const resetUserPassword = (id: string, newPassword: string) =>
   api<void>(`${base}/${encodeURIComponent(id)}/reset-password`, { method: "POST", body: { newPassword } });
 export const revokeUserSessions = (id: string) => api<void>(`${base}/${encodeURIComponent(id)}/revoke-sessions`, { method: "POST" });
 export const unlockUser = (id: string) => api<void>(`${base}/${encodeURIComponent(id)}/unlock`, { method: "POST" });
+
+/** Every AspNetUsers column the admin may see (needs `users.advanced`). Password hash and security stamp are never sent. */
+export interface UserAccount {
+  id: string;
+  displayName: string;
+  createdAt: string;
+  lastSignInAt: string | null;
+  userName: string;
+  normalizedUserName: string;
+  email: string;
+  normalizedEmail: string;
+  emailConfirmed: boolean;
+  phoneNumber: string | null;
+  phoneNumberConfirmed: boolean;
+  twoFactorEnabled: boolean;
+  lockoutEnabled: boolean;
+  /** ISO 8601 UTC; null when not locked. */
+  lockoutEnd: string | null;
+  accessFailedCount: number;
+  hasPassword: boolean;
+  isDisabled: boolean;
+  concurrencyStamp: string;
+}
+
+export interface UserAccountInput {
+  concurrencyStamp: string;
+  emailConfirmed: boolean;
+  phoneNumber: string | null;
+  phoneNumberConfirmed: boolean;
+  twoFactorEnabled: boolean;
+  lockoutEnabled: boolean;
+  lockoutEnd: string | null;
+  accessFailedCount: number;
+}
+
+export interface UserClaim {
+  type: string;
+  value: string;
+  /** Managed by the platform: cannot be added, changed or removed. */
+  isReserved: boolean;
+}
+
+export interface UserClaimInput {
+  type: string;
+  value: string;
+}
+
+const userPath = (id: string) => `${base}/${encodeURIComponent(id)}`;
+
+export const getUserAccount = (id: string) => api<UserAccount>(`${userPath(id)}/account`);
+export const updateUserAccount = (id: string, body: UserAccountInput) => api<UserAccount>(`${userPath(id)}/account`, { method: "PUT", body });
+export const listUserClaims = (id: string) => api<UserClaim[]>(`${userPath(id)}/claims`);
+export const addUserClaim = (id: string, body: UserClaimInput) => api<UserClaim>(`${userPath(id)}/claims`, { method: "POST", body });
+export const replaceUserClaim = (id: string, body: UserClaimInput & { currentType: string; currentValue: string }) =>
+  api<UserClaim>(`${userPath(id)}/claims`, { method: "PUT", body });
+export const removeUserClaim = (id: string, body: UserClaimInput) => api<void>(`${userPath(id)}/claims/remove`, { method: "POST", body });
