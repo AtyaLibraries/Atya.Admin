@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { ArrowLeft, Ban, CircleCheck, LockOpen, LogOut, UserX } from "lucide-react";
+import { ArrowLeft, Ban, CircleCheck, LockOpen, LogOut, Trash2, UserX } from "lucide-react";
 import { Can } from "../../auth/Can";
 import { useAuth, useCan } from "../../auth/AuthContext";
 import { ApiError } from "../../api/client";
@@ -11,7 +11,8 @@ import { TextField } from "../../ui/Field";
 import { EmptyState, Panel } from "../../ui/Panel";
 import { Spinner } from "../../ui/Spinner";
 import { toFormErrors, type FormErrors } from "../../ui/formErrors";
-import { disableUser, enableUser, getUser, resetUserPassword, revokeUserSessions, unlockUser, updateUser, type User } from "./api";
+import { deleteUser, disableUser, enableUser, getUser, resetUserPassword, revokeUserSessions, unlockUser, updateUser, type User } from "./api";
+import { EffectivePermissionsSection } from "../access/EffectivePermissionsSection";
 import { UserRolesSection } from "../access/UserRolesSection";
 import { UserAccountSection } from "./UserAccountSection";
 import { UserClaimsSection } from "./UserClaimsSection";
@@ -25,6 +26,7 @@ export function UserDetailsPage() {
   const canWrite = useCan("users.write");
   const canAdvanced = useCan("users.advanced");
   const canReadRoles = useCan("access.roles.read");
+  const canDelete = useCan("users.delete");
   const navigate = useNavigate();
   const { session, logout, reload: reloadSession } = useAuth();
   const currentUserId = session.status === "authenticated" ? session.user.id : null;
@@ -49,6 +51,13 @@ export function UserDetailsPage() {
   const [newPassword, setNewPassword] = useState("");
   const [resetErrors, setResetErrors] = useState<FormErrors>({ fields: {} });
   const [resetting, setResetting] = useState(false);
+
+  const [rolesVersion, setRolesVersion] = useState(0);
+
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteEmail, setDeleteEmail] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -138,6 +147,20 @@ export function UserDetailsPage() {
     } finally {
       setRevoking(false);
       setConfirmRevoke(false);
+    }
+  }
+
+  async function remove() {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteUser(id);
+      navigate("/users", { replace: true, state: { notice: `User ${user?.email ?? ""} deleted.` } });
+    } catch (failure) {
+      setDeleteError(toFormErrors(failure).general ?? "Something went wrong.");
+      setConfirmDelete(false);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -268,7 +291,18 @@ export function UserDetailsPage() {
         </dl>
       </Panel>
 
-      {canReadRoles && <UserRolesSection userId={id} onSaved={load} />}
+      {canReadRoles && (
+        <>
+          <UserRolesSection
+            userId={id}
+            onSaved={async () => {
+              setRolesVersion((n) => n + 1);
+              await load();
+            }}
+          />
+          <EffectivePermissionsSection userId={id} refreshKey={rolesVersion} />
+        </>
+      )}
 
       <Can permission="users.write">
         <Panel title="Sessions">
@@ -315,6 +349,42 @@ export function UserDetailsPage() {
           <UserClaimsSection userId={id} />
         </>
       )}
+
+      {canDelete && (
+        <Panel title="Danger zone">
+          <div className="ar-form ar-narrow">
+            {deleteError && (
+              <Alert tone="error" title="Could not delete the user">
+                {deleteError}
+              </Alert>
+            )}
+            <p>Permanently deletes this user with their claims, roles, logins and tokens. This cannot be undone. To keep the account but block sign-in, disable it instead.</p>
+            <div className="ar-form__actions">
+              <Button variant="danger" icon={<Trash2 />} onClick={() => { setDeleteError(null); setDeleteEmail(""); setConfirmDelete(true); }}>
+                Delete user
+              </Button>
+            </div>
+          </div>
+        </Panel>
+      )}
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this user?"
+        confirmLabel="Delete user"
+        tone="danger"
+        loading={deleting}
+        confirmDisabled={deleteEmail !== user.email}
+        onConfirm={() => void remove()}
+        onCancel={() => setConfirmDelete(false)}
+      >
+        <form className="ar-form" onSubmit={(e) => { e.preventDefault(); if (deleteEmail === user.email && !deleting) void remove(); }} noValidate>
+          <p>
+            {user.displayName} will be deleted permanently. This cannot be undone. Type <strong>{user.email}</strong> to confirm.
+          </p>
+          <TextField label="User email" autoComplete="off" value={deleteEmail} onChange={(e) => setDeleteEmail(e.target.value)} />
+        </form>
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={confirmRevoke}

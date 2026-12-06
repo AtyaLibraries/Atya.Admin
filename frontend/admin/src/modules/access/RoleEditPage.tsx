@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { ArrowLeft, ShieldOff, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, ShieldOff, Trash2 } from "lucide-react";
 import { ApiError } from "../../api/client";
 import { useCan } from "../../auth/AuthContext";
 import { useManifest } from "../../manifest/ManifestContext";
+import { Badge } from "../../ui/Badge";
 import { Alert } from "../../ui/Alert";
 import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
@@ -11,8 +12,9 @@ import { TextField } from "../../ui/Field";
 import { EmptyState, Panel } from "../../ui/Panel";
 import { Spinner } from "../../ui/Spinner";
 import { toFormErrors, type FormErrors } from "../../ui/formErrors";
-import { createRole, deleteRole, getRole, updateRole, type Role } from "./api";
+import { createRole, deleteRole, duplicateRole, getRole, updateRole, type Role } from "./api";
 import { PermissionMatrix } from "./PermissionMatrix";
+import { RoleMembers } from "./RoleMembers";
 
 const sameSet = (a: ReadonlySet<string>, b: readonly string[]) => a.size === b.length && b.every((x) => a.has(x));
 
@@ -30,11 +32,17 @@ export function RoleEditPage() {
   const [notice, setNotice] = useState<string | null>((location.state as { notice?: string } | null)?.notice ?? null);
 
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [errors, setErrors] = useState<FormErrors>({ fields: {} });
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDangerous, setConfirmDangerous] = useState<string[] | null>(null);
+
+  const [duplicating, setDuplicating] = useState(false);
+  const [duplicateName, setDuplicateName] = useState("");
+  const [duplicateErrors, setDuplicateErrors] = useState<FormErrors>({ fields: {} });
+  const [duplicateBusy, setDuplicateBusy] = useState(false);
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -43,6 +51,7 @@ export function RoleEditPage() {
   const apply = useCallback((loaded: Role) => {
     setRole(loaded);
     setName(loaded.name);
+    setDescription(loaded.description ?? "");
     setSelected(new Set(loaded.permissions));
   }, []);
 
@@ -66,6 +75,7 @@ export function RoleEditPage() {
     setConflict(false);
     if (id === undefined) {
       setName("");
+      setDescription("");
       setSelected(new Set());
     } else {
       void load();
@@ -87,7 +97,7 @@ export function RoleEditPage() {
     setErrors({ fields: {} });
     setConflict(false);
     setNotice(null);
-    const body = { name: name.trim(), permissions: [...selected].sort() };
+    const body = { name: name.trim(), description: description.trim() || null, permissions: [...selected].sort() };
     try {
       if (isNew) {
         const created = await createRole(body);
@@ -101,7 +111,7 @@ export function RoleEditPage() {
       if (failure instanceof ApiError && failure.status === 409) {
         setConflict(true);
       } else {
-        setErrors(toFormErrors(failure, ["name", "permissions"]));
+        setErrors(toFormErrors(failure, ["name", "description", "permissions"]));
       }
     } finally {
       setSaving(false);
@@ -115,6 +125,30 @@ export function RoleEditPage() {
       setConfirmDangerous(addedDangerous);
     } else {
       void persist();
+    }
+  }
+
+  function openDuplicate() {
+    setDuplicateName(`${role?.name ?? ""} copy`);
+    setDuplicateErrors({ fields: {} });
+    setDuplicating(true);
+  }
+
+  async function duplicate(event?: FormEvent) {
+    event?.preventDefault();
+    if (id === undefined) {
+      return;
+    }
+    setDuplicateBusy(true);
+    setDuplicateErrors({ fields: {} });
+    try {
+      const copy = await duplicateRole(id, duplicateName.trim());
+      setDuplicating(false);
+      navigate(`/roles/${copy.id}`, { state: { notice: `Role duplicated from "${role?.name ?? ""}".` } });
+    } catch (failure) {
+      setDuplicateErrors(toFormErrors(failure, ["name"]));
+    } finally {
+      setDuplicateBusy(false);
     }
   }
 
@@ -162,7 +196,7 @@ export function RoleEditPage() {
     return <Spinner label="Loading role" />;
   }
 
-  const dirty = isNew || (role !== null && (name.trim() !== role.name || !sameSet(selected, role.permissions)));
+  const dirty = isNew || (role !== null && (name.trim() !== role.name || description.trim() !== (role.description ?? "") || !sameSet(selected, role.permissions)));
   const permissionsError = errors.fields.permissions;
 
   return (
@@ -170,7 +204,10 @@ export function RoleEditPage() {
       <header className="ar-header-row">
         <div className="ar-page__header">
           <p className="ar-page__overline">Access</p>
-          <h1 className="ar-page__title">{isNew ? "New role" : role?.name}</h1>
+          <h1 className="ar-page__title">
+            {isNew ? "New role" : role?.name}{" "}
+            {role && role.userCount === 0 && !role.isBuiltIn && <Badge tone="neutral">Unused</Badge>}
+          </h1>
           <p>
             <Link to="/roles" className="ar-backlink">
               <ArrowLeft aria-hidden="true" /> Back to roles
@@ -178,9 +215,14 @@ export function RoleEditPage() {
           </p>
         </div>
         {!isNew && canWrite && !role?.isBuiltIn && (
-          <Button variant="danger" icon={<Trash2 />} onClick={() => { setDeleteError(null); setConfirmDelete(true); }}>
+          <div className="ar-actions">
+            <Button icon={<Copy />} onClick={openDuplicate}>
+              Duplicate
+            </Button>
+            <Button variant="danger" icon={<Trash2 />} onClick={() => { setDeleteError(null); setConfirmDelete(true); }}>
             Delete role
-          </Button>
+            </Button>
+          </div>
         )}
       </header>
 
@@ -234,6 +276,16 @@ export function RoleEditPage() {
               error={errors.fields.name}
               helper="Letters, digits, spaces, - and _. Up to 64 characters."
             />
+            <TextField
+              label="Description"
+              autoComplete="off"
+              readOnly={readOnly}
+              maxLength={256}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              error={errors.fields.description}
+              helper="Optional. Up to 256 characters."
+            />
           </div>
         </Panel>
 
@@ -247,6 +299,24 @@ export function RoleEditPage() {
           </div>
         )}
       </form>
+
+      {role && <RoleMembers roleName={role.name} userCount={role.userCount} />}
+
+      <ConfirmDialog
+        open={duplicating}
+        title="Duplicate this role?"
+        confirmLabel="Duplicate role"
+        loading={duplicateBusy}
+        confirmDisabled={duplicateName.trim() === ""}
+        onConfirm={() => void duplicate()}
+        onCancel={() => setDuplicating(false)}
+      >
+        <form className="ar-form" onSubmit={(e) => void duplicate(e)} noValidate>
+          <p>The copy gets the same permissions and description (permissions that no module declares any more are not copied).</p>
+          {duplicateErrors.general && <Alert tone="error">{duplicateErrors.general}</Alert>}
+          <TextField label="New role name" autoComplete="off" required value={duplicateName} onChange={(e) => setDuplicateName(e.target.value)} error={duplicateErrors.fields.name} />
+        </form>
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={confirmDangerous !== null}

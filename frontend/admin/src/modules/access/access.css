@@ -10,3 +10,4 @@
 .ar-matrix legend { padding: 0; }
 .ar-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .ar-filter__select { width: auto; min-width: calc(var(--space-16) * 2); }
+.ar-matrix__sources { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }

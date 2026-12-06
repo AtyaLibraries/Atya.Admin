@@ -10,6 +10,8 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   tone?: "primary" | "danger";
   loading?: boolean;
+  /** Disables the confirm button (for example until a typed confirmation matches). */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -20,7 +22,7 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
  * Accessible modal confirmation: role="dialog", focus trapped inside, Esc or backdrop click cancels,
  * focus returns to the opener. Initial focus lands on Cancel so a stray Enter never confirms.
  */
-export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel = "Cancel", tone = "primary", loading = false, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel = "Cancel", tone = "primary", loading = false, confirmDisabled = false, onConfirm, onCancel }: ConfirmDialogProps) {
   const titleId = useId();
   const bodyId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -100,7 +102,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel
           <Button ref={cancelRef} disabled={loading} onClick={onCancel}>
             {cancelLabel}
           </Button>
-          <Button variant={tone} loading={loading} onClick={onConfirm}>
+          <Button variant={tone} loading={loading} disabled={confirmDisabled} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </div>
