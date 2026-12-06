@@ -116,7 +116,7 @@ public sealed class UsersModule : IAdminModule
     internal static async Task<IResult> GetAsync(Guid id, UserManager<AdminUser> users, TimeProvider time)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
-        return user is null ? Results.NotFound() : Results.Ok(await ToResponseAsync(users, user, time).ConfigureAwait(false));
+        return user is null ? UserNotFound() : Results.Ok(await ToResponseAsync(users, user, time).ConfigureAwait(false));
     }
 
     internal static async Task<IResult> CreateAsync(
@@ -170,7 +170,7 @@ public sealed class UsersModule : IAdminModule
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
         {
-            return Results.NotFound();
+            return UserNotFound();
         }
 
         ValidationResult validation = await validator.ValidateAsync(new UserInput(id, request.Email, request.DisplayName), cancellationToken).ConfigureAwait(false);
@@ -195,7 +195,7 @@ public sealed class UsersModule : IAdminModule
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
         {
-            return Results.NotFound();
+            return UserNotFound();
         }
 
         if (string.Equals(users.GetUserId(principal), id.ToString(), StringComparison.OrdinalIgnoreCase))
@@ -229,7 +229,7 @@ public sealed class UsersModule : IAdminModule
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
         {
-            return Results.NotFound();
+            return UserNotFound();
         }
 
         user.LockoutEnd = null;
@@ -243,7 +243,7 @@ public sealed class UsersModule : IAdminModule
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
         {
-            return Results.NotFound();
+            return UserNotFound();
         }
 
         if (string.IsNullOrEmpty(request.NewPassword))
@@ -274,6 +274,9 @@ public sealed class UsersModule : IAdminModule
 
     private static async Task<UserResponse> ToResponseAsync(UserManager<AdminUser> users, AdminUser user, TimeProvider time) =>
         UserMapping.ToResponse(user, await RolesOfAsync(users, user).ConfigureAwait(false), time.GetUtcNow());
+
+    private static IResult UserNotFound() =>
+        Results.Problem(detail: "The user does not exist.", statusCode: StatusCodes.Status404NotFound, title: "Not found");
 
     private static IResult RuleViolation(string detail) =>
         Results.Problem(detail: detail, statusCode: StatusCodes.Status400BadRequest, title: "The request breaks a rule");

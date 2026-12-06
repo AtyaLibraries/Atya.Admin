@@ -134,6 +134,7 @@ public sealed class UsersEndpointTests(PostgresFixture postgres)
         user.Email.Should().Be("alice@example.test");
         user.DisplayName.Should().Be("Alice");
         missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        missing.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
     }
 
     [Fact]
