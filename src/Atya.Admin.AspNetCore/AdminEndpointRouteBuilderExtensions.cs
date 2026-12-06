@@ -39,6 +39,7 @@ public static class AdminEndpointRouteBuilderExtensions
 
         // Sign-in/out and the session work for any signed-in user; everything else needs admin.access.
         AuthEndpoints.Map(api);
+        AccountEndpoints.Map(api);
         ManifestEndpoints.Map(api).RequirePermission(AdminPermissions.AdminAccess);
 
         AdminManifest manifest = endpoints.ServiceProvider.GetRequiredService<AdminManifest>();

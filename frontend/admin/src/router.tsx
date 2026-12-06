@@ -4,6 +4,7 @@ import { ManifestProvider } from "./manifest/ManifestContext";
 import { ModuleGate } from "./modules/ModuleGate";
 import { uiModules } from "./modules/registry";
 import { AppLayout } from "./shell/AppLayout";
+import { AccountPage } from "./pages/AccountPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -28,7 +29,7 @@ export const router = createBrowserRouter(
           </ManifestProvider>
         </RequireAuth>
       ),
-      children: [{ index: true, element: <HomePage /> }, ...moduleRoutes, { path: "*", element: <NotFoundPage /> }],
+      children: [{ index: true, element: <HomePage /> }, { path: "account", element: <AccountPage /> }, ...moduleRoutes, { path: "*", element: <NotFoundPage /> }],
     },
   ],
   { basename: "/admin" },
