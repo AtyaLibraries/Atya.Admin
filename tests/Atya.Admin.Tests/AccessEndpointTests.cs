@@ -509,7 +509,10 @@ public sealed class AccessEndpointTests(PostgresFixture postgres)
             UserManager<AdminUser> users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
             IAdminPermissionService service = scope.ServiceProvider.GetRequiredService<IAdminPermissionService>();
             IReadOnlySet<string> granted = await service.GetGrantedAsync((await users.FindByIdAsync(id.ToString()))!);
-            result.Select(p => p.Name).Should().BeEquivalentTo(granted);
+            HashSet<string> declared = scope.ServiceProvider.GetRequiredService<IAdminManifest>().Permissions.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+
+            // Stale role claims (no module declares them) authorize nothing, so effective permissions leave them out.
+            result.Select(p => p.Name).Should().BeEquivalentTo(granted.Where(declared.Contains));
         }
     }
 
@@ -547,8 +550,9 @@ public sealed class AccessEndpointTests(PostgresFixture postgres)
         RoleResponse after = (await updated.Content.ReadFromJsonAsync<RoleResponse>(Ct))!;
         after.Description.Should().Be("New text");
         HttpResponseMessage cleared = await admin.PutAsJsonAsync(Url($"/roles/{role.Id}"), new UpdateRoleRequest("Described", [], after.ConcurrencyStamp, ""), Ct);
-        (await cleared.Content.ReadFromJsonAsync<RoleResponse>(Ct))!.Description.Should().BeNull();
-        HttpResponseMessage longUpdate = await admin.PutAsJsonAsync(Url($"/roles/{role.Id}"), new UpdateRoleRequest("Described", [], after.ConcurrencyStamp, new string('x', 257)), Ct);
+        RoleResponse clearedRole = (await cleared.Content.ReadFromJsonAsync<RoleResponse>(Ct))!;
+        clearedRole.Description.Should().BeNull();
+        HttpResponseMessage longUpdate = await admin.PutAsJsonAsync(Url($"/roles/{role.Id}"), new UpdateRoleRequest("Described", [], clearedRole.ConcurrencyStamp, new string('x', 257)), Ct);
         (await ErrorsAsync(longUpdate, "description")).Should().Equal("Description must be at most 256 characters.");
 
         (await GetRoleAsync(admin, (await admin.GetFromJsonAsync<RoleResponse[]>(Url("/roles"), Ct))![0].Id)).Description.Should().Be("Built-in role that holds every permission.");
