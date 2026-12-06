@@ -37,8 +37,9 @@ internal static class RoleEndpoints
     {
         string name = request.Name?.Trim() ?? string.Empty;
         string[] requested = Distinct(request.Permissions);
+        string? description = NormalizeDescription(request.Description);
 
-        IResult? invalid = await ValidateAsync(name, null, requested, roles, manifest).ConfigureAwait(false);
+        IResult? invalid = await ValidateAsync(name, null, requested, description, roles, manifest).ConfigureAwait(false);
         if (invalid is not null)
         {
             return invalid;
@@ -51,7 +52,7 @@ internal static class RoleEndpoints
             return AccessRules.RuleViolation(notHeld);
         }
 
-        var role = new AdminRole { Name = name };
+        var role = new AdminRole { Name = name, Description = description };
         IdentityResult created = await roles.CreateAsync(role).ConfigureAwait(false);
         if (!created.Succeeded)
         {
@@ -100,9 +101,10 @@ internal static class RoleEndpoints
 
         string name = request.Name?.Trim() ?? string.Empty;
         string[] requested = Distinct(request.Permissions);
+        string? description = NormalizeDescription(request.Description);
 
         // R8, R9
-        IResult? invalid = await ValidateAsync(name, role.Id, requested, roles, manifest).ConfigureAwait(false);
+        IResult? invalid = await ValidateAsync(name, role.Id, requested, description, roles, manifest).ConfigureAwait(false);
         if (invalid is not null)
         {
             return invalid;
@@ -141,6 +143,7 @@ internal static class RoleEndpoints
 
         // UpdateAsync always runs: it also changes the concurrency stamp, which claim changes alone do not.
         role.Name = name;
+        role.Description = description;
         IdentityResult updated = await roles.UpdateAsync(role).ConfigureAwait(false);
         if (!updated.Succeeded)
         {
@@ -169,6 +172,69 @@ internal static class RoleEndpoints
 
         AdminRole stored = (await roles.FindByIdAsync(id.ToString()).ConfigureAwait(false))!;
         return Results.Ok(await ToResponseAsync(stored, roles, users, manifest).ConfigureAwait(false));
+    }
+
+    internal static async Task<IResult> DuplicateAsync(
+        Guid id,
+        DuplicateRoleRequest request,
+        ClaimsPrincipal principal,
+        RoleManager<AdminRole> roles,
+        UserManager<AdminUser> users,
+        IAdminManifest manifest,
+        IAdminPermissionService permissions)
+    {
+        AdminRole? source = await roles.FindByIdAsync(id.ToString()).ConfigureAwait(false);
+        if (source is null)
+        {
+            return AccessRules.RoleNotFound();
+        }
+
+        // R3
+        if (AccessRules.IsBuiltIn(source))
+        {
+            return AccessRules.RuleViolation(AccessRules.BuiltInRole);
+        }
+
+        AdminUser? caller = await users.GetUserAsync(principal).ConfigureAwait(false);
+        if (caller is null)
+        {
+            return Results.Forbid();
+        }
+
+        // R2: copying a role hands out all of its permissions.
+        IReadOnlySet<string> granted = await permissions.GetGrantedAsync(principal).ConfigureAwait(false);
+        if (!await AccessRules.HoldsRoleAsync(source, await IsSuperAdminAsync(users, caller).ConfigureAwait(false), granted, roles, manifest).ConfigureAwait(false))
+        {
+            return AccessRules.RuleViolation(AccessRules.OnlyHeldRoleChange);
+        }
+
+        // R9
+        string name = request.Name?.Trim() ?? string.Empty;
+        if (await AccessRules.ValidateNameAsync(name, null, roles).ConfigureAwait(false) is { } nameError)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>(StringComparer.Ordinal) { ["name"] = [nameError] });
+        }
+
+        // Stale claims are not copied.
+        (string[] known, _) = await AccessRules.PermissionsOfAsync(source, roles, manifest).ConfigureAwait(false);
+        var copy = new AdminRole { Name = name, Description = source.Description };
+        IdentityResult created = await roles.CreateAsync(copy).ConfigureAwait(false);
+        if (!created.Succeeded)
+        {
+            return AccessRules.Failed(created);
+        }
+
+        foreach (string permission in known)
+        {
+            IdentityResult added = await roles.AddClaimAsync(copy, new Claim(AdminPermissions.ClaimType, permission)).ConfigureAwait(false);
+            if (!added.Succeeded)
+            {
+                return AccessRules.Failed(added);
+            }
+        }
+
+        AdminRole stored = (await roles.FindByIdAsync(copy.Id.ToString()).ConfigureAwait(false))!;
+        return Results.Created($"/api/admin/access/roles/{copy.Id}", await ToResponseAsync(stored, roles, users, manifest).ConfigureAwait(false));
     }
 
     internal static async Task<IResult> DeleteAsync(
@@ -219,18 +285,26 @@ internal static class RoleEndpoints
     {
         (string[] known, string[] unknown) = await AccessRules.PermissionsOfAsync(role, roles, manifest).ConfigureAwait(false);
         int userCount = (await users.GetUsersInRoleAsync(role.Name!).ConfigureAwait(false)).Count;
-        return new RoleResponse(role.Id, role.Name!, AccessRules.IsBuiltIn(role), known, unknown, userCount, role.ConcurrencyStamp ?? string.Empty);
+        return new RoleResponse(role.Id, role.Name!, AccessRules.IsBuiltIn(role), AccessRules.IsBuiltIn(role) ? AccessRules.BuiltInDescription : role.Description, known, unknown, userCount, role.ConcurrencyStamp ?? string.Empty);
     }
 
     private static string[] Distinct(string[]? permissions) =>
         (permissions ?? []).Select(p => p?.Trim() ?? string.Empty).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
-    private static async Task<IResult?> ValidateAsync(string name, Guid? selfId, string[] requested, RoleManager<AdminRole> roles, IAdminManifest manifest)
+    private static string? NormalizeDescription(string? description) =>
+        string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+
+    private static async Task<IResult?> ValidateAsync(string name, Guid? selfId, string[] requested, string? description, RoleManager<AdminRole> roles, IAdminManifest manifest)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         if (await AccessRules.ValidateNameAsync(name, selfId, roles).ConfigureAwait(false) is { } nameError)
         {
             errors["name"] = [nameError];
+        }
+
+        if (description is { Length: > AccessRules.MaxDescriptionLength })
+        {
+            errors["description"] = [AccessRules.DescriptionTooLong];
         }
 
         string[] unknownErrors = AccessRules.UnknownPermissionErrors(requested, manifest);

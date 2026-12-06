@@ -17,6 +17,7 @@ internal sealed class AdminIdentityDbContext(DbContextOptions<AdminIdentityDbCon
         base.OnModelCreating(builder);
         builder.HasDefaultSchema(Schema);
         builder.Entity<AdminUser>().Property(user => user.DisplayName).HasMaxLength(256);
+        builder.Entity<AdminRole>().Property(role => role.Description).HasMaxLength(256);
     }
 
     internal static void Configure(DbContextOptionsBuilder options, Npgsql.NpgsqlDataSource dataSource) =>
