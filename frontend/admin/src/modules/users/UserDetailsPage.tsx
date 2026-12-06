@@ -12,6 +12,8 @@ import { EmptyState, Panel } from "../../ui/Panel";
 import { Spinner } from "../../ui/Spinner";
 import { toFormErrors, type FormErrors } from "../../ui/formErrors";
 import { disableUser, enableUser, getUser, resetUserPassword, revokeUserSessions, unlockUser, updateUser, type User } from "./api";
+import { UserAccountSection } from "./UserAccountSection";
+import { UserClaimsSection } from "./UserClaimsSection";
 import { UserStatusBadge } from "./UserStatusBadge";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeStyle: "short" });
@@ -20,6 +22,7 @@ export function UserDetailsPage() {
   const { id = "" } = useParams();
   const location = useLocation();
   const canWrite = useCan("users.write");
+  const canAdvanced = useCan("users.advanced");
   const navigate = useNavigate();
   const { session, logout, reload: reloadSession } = useAuth();
   const currentUserId = session.status === "authenticated" ? session.user.id : null;
@@ -301,6 +304,13 @@ export function UserDetailsPage() {
           </form>
         </Panel>
       </Can>
+
+      {canAdvanced && (
+        <>
+          <UserAccountSection userId={id} onSaved={load} />
+          <UserClaimsSection userId={id} />
+        </>
+      )}
 
       <ConfirmDialog
         open={confirmRevoke}
