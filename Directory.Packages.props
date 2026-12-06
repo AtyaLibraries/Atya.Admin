@@ -6,6 +6,8 @@
 
   <!-- Stay on the .NET 10 (LTS) package line: EF Core / Npgsql 11.x require net11.0. -->
   <ItemGroup Label="Runtime">
+    <PackageVersion Include="Atya.Data.Pagination" Version="1.1.0" />
+    <PackageVersion Include="Atya.Errors.Validation" Version="1.2.0" />
     <PackageVersion Include="Atya.Web.HealthChecks" Version="1.1.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />

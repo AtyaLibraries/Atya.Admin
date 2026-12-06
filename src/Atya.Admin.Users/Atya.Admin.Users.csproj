@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Atya.Admin.Users</RootNamespace>
+    <Description>Users module of the Atya Admin platform: list, create, edit, disable and reset passwords of admin users.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Atya.Data.Pagination" />
+    <PackageReference Include="Atya.Errors.Validation" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Atya.Admin.AspNetCore\Atya.Admin.AspNetCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Atya.Admin.Tests" />
+  </ItemGroup>
+
+</Project>

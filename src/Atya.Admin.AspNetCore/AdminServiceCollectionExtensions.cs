@@ -107,6 +107,9 @@ public static class AdminServiceCollectionExtensions
             .AddSignInManager()
             .AddDefaultTokenProviders();
 
+        // Disabling a user or resetting a password changes the security stamp; check it often so other sessions end quickly.
+        services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(1));
+
         services.ConfigureApplicationCookie(options =>
         {
             options.Cookie.Name = SessionCookieName;

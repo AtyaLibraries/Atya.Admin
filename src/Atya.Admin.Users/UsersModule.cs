@@ -1,0 +1,283 @@
+using System.Security.Claims;
+using Atya.Admin.Authorization;
+using Atya.Admin.Identity;
+using Atya.Admin.Modules;
+using Atya.Data.Pagination;
+using Atya.Errors.Validation.Abstractions;
+using Atya.Errors.Validation.Models;
+using Atya.Foundation.Results;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Atya.Admin.Users;
+
+/// <summary>
+/// The "Users" page and API: list, create, edit, disable and enable users, reset passwords.
+/// Register with <c>admin.AddModule&lt;UsersModule&gt;()</c>.
+/// </summary>
+public sealed class UsersModule : IAdminModule
+{
+    /// <summary>The module id.</summary>
+    public const string Id = "users";
+
+    /// <summary>View users.</summary>
+    public const string ReadPermission = "users.read";
+
+    /// <summary>Create, edit, disable and reset passwords of users.</summary>
+    public const string WritePermission = "users.write";
+
+    internal const string CannotDisableSelf = "You cannot disable your own account.";
+    internal const string LastSuperAdmin = "At least one enabled super-admin must remain.";
+
+    /// <inheritdoc />
+    public AdminModuleDescriptor Descriptor { get; } = new(Id, "Users");
+
+    /// <inheritdoc />
+    public void ConfigureServices(IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddScoped<IValidator<UserInput>, UserInputValidator>();
+        services.AddSingleton<IValidator<ListUsersQuery>, ListUsersQueryValidator>();
+    }
+
+    /// <inheritdoc />
+    public void Contribute(IAdminContributions contributions)
+    {
+        ArgumentNullException.ThrowIfNull(contributions);
+        contributions.Permission(new PermissionDefinition(ReadPermission, "View users"));
+        contributions.Permission(new PermissionDefinition(WritePermission, "Manage users", IsDangerous: true));
+        contributions.Navigation(new NavigationItem("users.list", "Users", "/users", Icon: "users", Group: "Access", Order: 10, Permission: ReadPermission));
+    }
+
+    /// <inheritdoc />
+    public void MapEndpoints(RouteGroupBuilder group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        group.MapGet("/", ListAsync).RequirePermission(ReadPermission);
+        group.MapGet("/{id:guid}", GetAsync).RequirePermission(ReadPermission);
+        group.MapPost("/", CreateAsync).RequirePermission(WritePermission);
+        group.MapPut("/{id:guid}", UpdateAsync).RequirePermission(WritePermission);
+        group.MapPost("/{id:guid}/disable", DisableAsync).RequirePermission(WritePermission);
+        group.MapPost("/{id:guid}/enable", EnableAsync).RequirePermission(WritePermission);
+        group.MapPost("/{id:guid}/reset-password", ResetPasswordAsync).RequirePermission(WritePermission);
+    }
+
+    internal static async Task<IResult> ListAsync(
+        UserManager<AdminUser> users,
+        IValidator<ListUsersQuery> validator,
+        TimeProvider time,
+        CancellationToken cancellationToken,
+        int page = PageRequest.DefaultPageNumber,
+        int pageSize = PageRequest.DefaultPageSize,
+        string? search = null,
+        string? sort = null,
+        string? dir = null)
+    {
+        ValidationResult validation = await validator.ValidateAsync(new ListUsersQuery(page, pageSize, search, sort, dir), cancellationToken).ConfigureAwait(false);
+        if (!validation.IsValid)
+        {
+            return Results.ValidationProblem(ValidationMapping.ToErrors(validation));
+        }
+
+        PageRequest request = PageRequest.Create(page, pageSize).Value;
+
+        IQueryable<AdminUser> query = users.Users.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string pattern = "%" + search.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+            query = query.Where(u => EF.Functions.ILike(u.Email!, pattern, "\\") || EF.Functions.ILike(u.DisplayName!, pattern, "\\"));
+        }
+
+        bool descending = dir is null
+            ? string.Equals(sort ?? "createdAt", "createdAt", StringComparison.OrdinalIgnoreCase)
+            : string.Equals(dir, "desc", StringComparison.OrdinalIgnoreCase);
+
+        query = Order(query, sort ?? "createdAt", descending);
+
+        int total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
+        List<AdminUser> rows = await query.Skip((int)request.LongOffset).Take(request.PageSize).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        DateTimeOffset now = time.GetUtcNow();
+        var items = new List<UserResponse>(rows.Count);
+        foreach (AdminUser row in rows)
+        {
+            items.Add(UserMapping.ToResponse(row, await RolesOfAsync(users, row).ConfigureAwait(false), now));
+        }
+
+        Result<PagedResult<UserResponse>> paged = PagedResult.Create<UserResponse>(items, request, total);
+        PagedResult<UserResponse> result = paged.Value;
+        return Results.Ok(new UserPageResponse(items, result.PageNumber, result.PageSize, result.TotalCount, result.TotalPages));
+    }
+
+    internal static async Task<IResult> GetAsync(Guid id, UserManager<AdminUser> users, TimeProvider time)
+    {
+        AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
+        return user is null ? Results.NotFound() : Results.Ok(await ToResponseAsync(users, user, time).ConfigureAwait(false));
+    }
+
+    internal static async Task<IResult> CreateAsync(
+        CreateUserRequest request,
+        UserManager<AdminUser> users,
+        IValidator<UserInput> validator,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        ValidationResult validation = await validator.ValidateAsync(new UserInput(null, request.Email, request.DisplayName), cancellationToken).ConfigureAwait(false);
+        Dictionary<string, string[]> errors = ValidationMapping.ToErrors(validation);
+
+        if (string.IsNullOrEmpty(request.Password))
+        {
+            errors["password"] = ["Enter a password."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        string email = request.Email!.Trim();
+        var user = new AdminUser
+        {
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+            DisplayName = request.DisplayName!.Trim(),
+            CreatedAt = time.GetUtcNow(),
+            LockoutEnabled = true,
+        };
+
+        IdentityResult created = await users.CreateAsync(user, request.Password!).ConfigureAwait(false);
+        if (!created.Succeeded)
+        {
+            return Results.ValidationProblem(ValidationMapping.ToErrors(created.Errors, "password"));
+        }
+
+        return Results.Created($"/api/admin/users/{user.Id}", await ToResponseAsync(users, user, time).ConfigureAwait(false));
+    }
+
+    internal static async Task<IResult> UpdateAsync(
+        Guid id,
+        UpdateUserRequest request,
+        UserManager<AdminUser> users,
+        IValidator<UserInput> validator,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
+        if (user is null)
+        {
+            return Results.NotFound();
+        }
+
+        ValidationResult validation = await validator.ValidateAsync(new UserInput(id, request.Email, request.DisplayName), cancellationToken).ConfigureAwait(false);
+        if (!validation.IsValid)
+        {
+            return Results.ValidationProblem(ValidationMapping.ToErrors(validation));
+        }
+
+        string email = request.Email!.Trim();
+        user.Email = email;
+        user.UserName = email;
+        user.DisplayName = request.DisplayName!.Trim();
+
+        IdentityResult updated = await users.UpdateAsync(user).ConfigureAwait(false);
+        return updated.Succeeded
+            ? Results.Ok(await ToResponseAsync(users, user, time).ConfigureAwait(false))
+            : Results.ValidationProblem(ValidationMapping.ToErrors(updated.Errors, "email"));
+    }
+
+    internal static async Task<IResult> DisableAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users)
+    {
+        AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
+        if (user is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (string.Equals(users.GetUserId(principal), id.ToString(), StringComparison.OrdinalIgnoreCase))
+        {
+            return RuleViolation(CannotDisableSelf);
+        }
+
+        if (!UserMapping.IsDisabled(user) && await users.IsInRoleAsync(user, AdminPermissions.SuperAdminRole).ConfigureAwait(false))
+        {
+            IList<AdminUser> superAdmins = await users.GetUsersInRoleAsync(AdminPermissions.SuperAdminRole).ConfigureAwait(false);
+            if (!superAdmins.Any(u => u.Id != user.Id && !UserMapping.IsDisabled(u)))
+            {
+                return RuleViolation(LastSuperAdmin);
+            }
+        }
+
+        user.LockoutEnabled = true;
+        user.LockoutEnd = DateTimeOffset.MaxValue;
+        IdentityResult result = await users.UpdateAsync(user).ConfigureAwait(false);
+        if (result.Succeeded)
+        {
+            // Ends the user's existing sessions at their next security stamp check.
+            result = await users.UpdateSecurityStampAsync(user).ConfigureAwait(false);
+        }
+
+        return result.Succeeded ? Results.NoContent() : Failed(result);
+    }
+
+    internal static async Task<IResult> EnableAsync(Guid id, UserManager<AdminUser> users)
+    {
+        AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
+        if (user is null)
+        {
+            return Results.NotFound();
+        }
+
+        user.LockoutEnd = null;
+        user.AccessFailedCount = 0;
+        IdentityResult result = await users.UpdateAsync(user).ConfigureAwait(false);
+        return result.Succeeded ? Results.NoContent() : Failed(result);
+    }
+
+    internal static async Task<IResult> ResetPasswordAsync(Guid id, ResetPasswordRequest request, UserManager<AdminUser> users)
+    {
+        AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
+        if (user is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (string.IsNullOrEmpty(request.NewPassword))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>(StringComparer.Ordinal) { ["newPassword"] = ["Enter a new password."] });
+        }
+
+        string token = await users.GeneratePasswordResetTokenAsync(user).ConfigureAwait(false);
+        IdentityResult result = await users.ResetPasswordAsync(user, token, request.NewPassword).ConfigureAwait(false);
+        return result.Succeeded
+            ? Results.NoContent() // ResetPasswordAsync also updates the security stamp.
+            : Results.ValidationProblem(ValidationMapping.ToErrors(result.Errors, "newPassword"));
+    }
+
+    private static IQueryable<AdminUser> Order(IQueryable<AdminUser> query, string sort, bool descending) =>
+        (sort.ToUpperInvariant(), descending) switch
+        {
+            ("EMAIL", false) => query.OrderBy(u => u.NormalizedEmail).ThenBy(u => u.Id),
+            ("EMAIL", true) => query.OrderByDescending(u => u.NormalizedEmail).ThenBy(u => u.Id),
+            ("DISPLAYNAME", false) => query.OrderBy(u => u.DisplayName).ThenBy(u => u.Id),
+            ("DISPLAYNAME", true) => query.OrderByDescending(u => u.DisplayName).ThenBy(u => u.Id),
+            (_, false) => query.OrderBy(u => u.CreatedAt).ThenBy(u => u.Id),
+            _ => query.OrderByDescending(u => u.CreatedAt).ThenBy(u => u.Id),
+        };
+
+    private static async Task<IReadOnlyList<string>> RolesOfAsync(UserManager<AdminUser> users, AdminUser user) =>
+        (await users.GetRolesAsync(user).ConfigureAwait(false)).Order(StringComparer.Ordinal).ToList();
+
+    private static async Task<UserResponse> ToResponseAsync(UserManager<AdminUser> users, AdminUser user, TimeProvider time) =>
+        UserMapping.ToResponse(user, await RolesOfAsync(users, user).ConfigureAwait(false), time.GetUtcNow());
+
+    private static IResult RuleViolation(string detail) =>
+        Results.Problem(detail: detail, statusCode: StatusCodes.Status400BadRequest, title: "The request breaks a rule");
+
+    private static IResult Failed(IdentityResult result) =>
+        Results.Problem(detail: string.Join(' ', result.Errors.Select(e => e.Description)), statusCode: StatusCodes.Status400BadRequest);
+}
