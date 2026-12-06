@@ -10,6 +10,8 @@ export interface User {
   isDisabled: boolean;
   /** Temporarily locked after failed sign-ins (not disabled). */
   isLockedOut: boolean;
+  /** ISO 8601; null when the user has never signed in. */
+  lastSignInAt: string | null;
   roles: string[];
 }
 
@@ -21,7 +23,7 @@ export interface UserPage {
   totalPages: number;
 }
 
-export type UserSort = "email" | "displayName" | "createdAt";
+export type UserSort = "email" | "displayName" | "createdAt" | "lastSignInAt";
 export type SortDirection = "asc" | "desc";
 
 export interface UserListQuery {
@@ -59,3 +61,5 @@ export const disableUser = (id: string) => api<void>(`${base}/${encodeURICompone
 export const enableUser = (id: string) => api<void>(`${base}/${encodeURIComponent(id)}/enable`, { method: "POST" });
 export const resetUserPassword = (id: string, newPassword: string) =>
   api<void>(`${base}/${encodeURIComponent(id)}/reset-password`, { method: "POST", body: { newPassword } });
+export const revokeUserSessions = (id: string) => api<void>(`${base}/${encodeURIComponent(id)}/revoke-sessions`, { method: "POST" });
+export const unlockUser = (id: string) => api<void>(`${base}/${encodeURIComponent(id)}/unlock`, { method: "POST" });

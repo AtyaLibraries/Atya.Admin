@@ -272,6 +272,131 @@ public sealed class UsersEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Revoke_sessions_ends_an_open_session_but_the_user_can_sign_in_again()
+    {
+        await using DemoHostFactory baseFactory = await CreateHostAsync();
+        await using WebApplicationFactory<Program> factory = WithImmediateSecurityStampCheck(baseFactory);
+        Guid id = await CreateUserAsync(baseFactory, "alice@example.test", "Alice");
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+        using HttpClient alice = await SignInAsync(factory, "alice@example.test");
+        (await alice.GetAsync(Me, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        string stampBefore = await SecurityStampAsync(baseFactory, id);
+
+        HttpResponseMessage response = await admin.PostAsync(Url($"/{id}/revoke-sessions"), content: null, Ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await SecurityStampAsync(baseFactory, id)).Should().NotBe(stampBefore);
+        (await alice.GetAsync(Me, Ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        using HttpClient again = await SignInAsync(factory, "alice@example.test");
+        (await again.GetAsync(Me, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Revoking_your_own_sessions_is_allowed_and_ends_your_session()
+    {
+        await using DemoHostFactory baseFactory = await CreateHostAsync();
+        await using WebApplicationFactory<Program> factory = WithImmediateSecurityStampCheck(baseFactory);
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+        Guid adminId = await IdOfAsync(baseFactory, AdminEmail);
+
+        (await admin.PostAsync(Url($"/{adminId}/revoke-sessions"), content: null, Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        (await admin.GetAsync(Me, Ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Unlock_clears_a_lockout_so_the_user_can_sign_in()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        Guid id = await CreateUserAsync(factory, "locked@example.test", "Locked");
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+        using HttpClient anonymous = NewClient(factory);
+        for (int i = 0; i < 5; i++)
+        {
+            await anonymous.PostAsJsonAsync(Login, new LoginRequest("locked@example.test", "wrong-password-123"), Ct);
+        }
+
+        (await anonymous.PostAsJsonAsync(Login, new LoginRequest("locked@example.test", Password), Ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await admin.GetFromJsonAsync<UserResponse>(Url("/" + id), Ct))!.IsLockedOut.Should().BeTrue();
+
+        HttpResponseMessage unlock = await admin.PostAsync(Url($"/{id}/unlock"), content: null, Ct);
+
+        unlock.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        UserResponse user = (await admin.GetFromJsonAsync<UserResponse>(Url("/" + id), Ct))!;
+        user.IsLockedOut.Should().BeFalse();
+        user.IsDisabled.Should().BeFalse();
+        (await anonymous.PostAsJsonAsync(Login, new LoginRequest("locked@example.test", Password), Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Unlock_refuses_a_disabled_user()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        Guid id = await CreateUserAsync(factory, "alice@example.test", "Alice");
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+        (await admin.PostAsync(Url($"/{id}/disable"), content: null, Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        HttpResponseMessage response = await admin.PostAsync(Url($"/{id}/unlock"), content: null, Ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await DetailAsync(response)).Should().Be("This account is disabled. Enable it instead.");
+        (await admin.GetFromJsonAsync<UserResponse>(Url("/" + id), Ct))!.IsDisabled.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Revoke_sessions_and_unlock_return_404_for_an_unknown_id_and_need_write_permission()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        Guid id = await CreateUserAsync(factory, "alice@example.test", "Alice");
+        await CreateUserAsync(factory, "reader@example.test", "Reader", permissions: [AdminPermissions.AdminAccess, UsersModule.ReadPermission]);
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+        using HttpClient reader = await SignInAsync(factory, "reader@example.test");
+
+        (await admin.PostAsync(Url($"/{Guid.NewGuid()}/revoke-sessions"), content: null, Ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await admin.PostAsync(Url($"/{Guid.NewGuid()}/unlock"), content: null, Ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await reader.PostAsync(Url($"/{id}/revoke-sessions"), content: null, Ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await reader.PostAsync(Url($"/{id}/unlock"), content: null, Ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Last_sign_in_is_null_until_the_user_signs_in()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        Guid id = await CreateUserAsync(factory, "alice@example.test", "Alice");
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+
+        (await admin.GetFromJsonAsync<UserResponse>(Url("/" + id), Ct))!.LastSignInAt.Should().BeNull();
+
+        using HttpClient anonymous = NewClient(factory);
+        await anonymous.PostAsJsonAsync(Login, new LoginRequest("alice@example.test", "wrong-password-123"), Ct);
+        (await admin.GetFromJsonAsync<UserResponse>(Url("/" + id), Ct))!.LastSignInAt.Should().BeNull("a failed sign-in does not count");
+
+        await anonymous.PostAsJsonAsync(Login, new LoginRequest("alice@example.test", Password), Ct);
+        (await admin.GetFromJsonAsync<UserResponse>(Url("/" + id), Ct))!.LastSignInAt
+            .Should().NotBeNull().And.BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public async Task Sorting_by_last_sign_in_puts_users_who_never_signed_in_last_in_both_directions()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        await CreateUserAsync(factory, "never@example.test", "Never");
+        await CreateUserAsync(factory, "early@example.test", "Early");
+        await CreateUserAsync(factory, "late@example.test", "Late");
+        using HttpClient early = await SignInAsync(factory, "early@example.test");
+        await Task.Delay(50, Ct);
+        using HttpClient late = await SignInAsync(factory, "late@example.test");
+        await Task.Delay(50, Ct);
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+
+        UserPageResponse asc = (await admin.GetFromJsonAsync<UserPageResponse>(Url("?sort=lastSignInAt&dir=asc"), Ct))!;
+        UserPageResponse desc = (await admin.GetFromJsonAsync<UserPageResponse>(Url("?sort=lastSignInAt&dir=desc"), Ct))!;
+
+        asc.Items.Select(u => u.Email).Should().Equal("early@example.test", "late@example.test", AdminEmail, "never@example.test");
+        desc.Items.Select(u => u.Email).Should().Equal(AdminEmail, "late@example.test", "early@example.test", "never@example.test");
+    }
+
+    [Fact]
     public async Task Disabling_yourself_is_refused()
     {
         await using DemoHostFactory factory = await CreateHostAsync();

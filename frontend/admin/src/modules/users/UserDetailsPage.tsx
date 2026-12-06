@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useLocation, useParams } from "react-router";
-import { ArrowLeft, Ban, CircleCheck, UserX } from "lucide-react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { ArrowLeft, Ban, CircleCheck, LockOpen, LogOut, UserX } from "lucide-react";
 import { Can } from "../../auth/Can";
-import { useCan } from "../../auth/AuthContext";
+import { useAuth, useCan } from "../../auth/AuthContext";
 import { ApiError } from "../../api/client";
 import { Alert } from "../../ui/Alert";
 import { Button } from "../../ui/Button";
@@ -11,7 +11,7 @@ import { TextField } from "../../ui/Field";
 import { EmptyState, Panel } from "../../ui/Panel";
 import { Spinner } from "../../ui/Spinner";
 import { toFormErrors, type FormErrors } from "../../ui/formErrors";
-import { disableUser, enableUser, getUser, resetUserPassword, updateUser, type User } from "./api";
+import { disableUser, enableUser, getUser, resetUserPassword, revokeUserSessions, unlockUser, updateUser, type User } from "./api";
 import { UserStatusBadge } from "./UserStatusBadge";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeStyle: "short" });
@@ -20,6 +20,9 @@ export function UserDetailsPage() {
   const { id = "" } = useParams();
   const location = useLocation();
   const canWrite = useCan("users.write");
+  const navigate = useNavigate();
+  const { session, logout, reload: reloadSession } = useAuth();
+  const currentUserId = session.status === "authenticated" ? session.user.id : null;
 
   const [user, setUser] = useState<User | null>(null);
   const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
@@ -33,6 +36,10 @@ export function UserDetailsPage() {
   const [statusError, setStatusError] = useState<string | null>(null);
   const [confirmDisable, setConfirmDisable] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
+
+  const [confirmRevoke, setConfirmRevoke] = useState(false);
+  const [revoking, setRevoking] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
 
   const [newPassword, setNewPassword] = useState("");
   const [resetErrors, setResetErrors] = useState<FormErrors>({ fields: {} });
@@ -86,6 +93,46 @@ export function UserDetailsPage() {
     } finally {
       setStatusBusy(false);
       setConfirmDisable(false);
+    }
+  }
+
+  async function unlock() {
+    setUnlocking(true);
+    setStatusError(null);
+    setNotice(null);
+    try {
+      await unlockUser(id);
+      await load();
+      setNotice("User unlocked.");
+    } catch (failure) {
+      setStatusError(toFormErrors(failure).general ?? "Something went wrong.");
+    } finally {
+      setUnlocking(false);
+    }
+  }
+
+  async function revoke() {
+    setRevoking(true);
+    setStatusError(null);
+    setNotice(null);
+    try {
+      await revokeUserSessions(id);
+      if (currentUserId !== null && currentUserId.toLowerCase() === id.toLowerCase()) {
+        // Your own session just ended: leave the admin and go to the login page.
+        try {
+          await logout();
+        } catch {
+          reloadSession();
+        }
+        navigate("/login", { replace: true });
+        return;
+      }
+      setNotice("Signed out everywhere. The user's sessions end shortly.");
+    } catch (failure) {
+      setStatusError(toFormErrors(failure).general ?? "Something went wrong.");
+    } finally {
+      setRevoking(false);
+      setConfirmRevoke(false);
     }
   }
 
@@ -206,6 +253,10 @@ export function UserDetailsPage() {
             <dd>{dateFormat.format(new Date(user.createdAt))}</dd>
           </div>
           <div>
+            <dt>Last sign-in</dt>
+            <dd>{user.lastSignInAt ? dateFormat.format(new Date(user.lastSignInAt)) : <span className="ar-muted">Never</span>}</dd>
+          </div>
+          <div>
             <dt>Roles</dt>
             <dd>{user.roles.length ? user.roles.join(", ") : <span className="ar-muted">None</span>}</dd>
           </div>
@@ -213,6 +264,22 @@ export function UserDetailsPage() {
       </Panel>
 
       <Can permission="users.write">
+        <Panel title="Sessions">
+          <div className="ar-form ar-narrow">
+            <p>Ends every session this user has open, on all devices. They can sign in again.</p>
+            <div className="ar-form__actions">
+              <Button icon={<LogOut />} onClick={() => setConfirmRevoke(true)}>
+                Sign out everywhere
+              </Button>
+              {user.isLockedOut && (
+                <Button icon={<LockOpen />} loading={unlocking} onClick={() => void unlock()}>
+                  Unlock
+                </Button>
+              )}
+            </div>
+          </div>
+        </Panel>
+
         <Panel title="Reset password">
           <form className="ar-form ar-narrow" onSubmit={reset} noValidate>
             {resetErrors.general && <Alert tone="error" title="Could not reset the password">{resetErrors.general}</Alert>}
@@ -234,6 +301,20 @@ export function UserDetailsPage() {
           </form>
         </Panel>
       </Can>
+
+      <ConfirmDialog
+        open={confirmRevoke}
+        title="Sign out everywhere?"
+        confirmLabel="Sign out everywhere"
+        tone="danger"
+        loading={revoking}
+        onConfirm={() => void revoke()}
+        onCancel={() => setConfirmRevoke(false)}
+      >
+        {currentUserId !== null && currentUserId.toLowerCase() === id.toLowerCase()
+          ? "This is your own account: all your sessions, including this one, end and you return to the login page."
+          : `${user.displayName} (${user.email}) will be signed out on every device within a minute.`}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={confirmDisable}
