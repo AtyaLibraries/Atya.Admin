@@ -12,6 +12,7 @@ import { EmptyState, Panel } from "../../ui/Panel";
 import { Spinner } from "../../ui/Spinner";
 import { toFormErrors, type FormErrors } from "../../ui/formErrors";
 import { disableUser, enableUser, getUser, resetUserPassword, revokeUserSessions, unlockUser, updateUser, type User } from "./api";
+import { UserRolesSection } from "../access/UserRolesSection";
 import { UserAccountSection } from "./UserAccountSection";
 import { UserClaimsSection } from "./UserClaimsSection";
 import { UserStatusBadge } from "./UserStatusBadge";
@@ -23,6 +24,7 @@ export function UserDetailsPage() {
   const location = useLocation();
   const canWrite = useCan("users.write");
   const canAdvanced = useCan("users.advanced");
+  const canReadRoles = useCan("access.roles.read");
   const navigate = useNavigate();
   const { session, logout, reload: reloadSession } = useAuth();
   const currentUserId = session.status === "authenticated" ? session.user.id : null;
@@ -265,6 +267,8 @@ export function UserDetailsPage() {
           </div>
         </dl>
       </Panel>
+
+      {canReadRoles && <UserRolesSection userId={id} onSaved={load} />}
 
       <Can permission="users.write">
         <Panel title="Sessions">

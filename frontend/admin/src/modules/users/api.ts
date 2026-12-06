@@ -32,6 +32,8 @@ export interface UserListQuery {
   sort: UserSort;
   dir: SortDirection;
   search: string;
+  /** Role name filter; empty = all roles. */
+  role: string;
 }
 
 export interface UserInput {
@@ -50,6 +52,9 @@ export function listUsers(query: UserListQuery): Promise<UserPage> {
   });
   if (query.search) {
     params.set("search", query.search);
+  }
+  if (query.role) {
+    params.set("role", query.role);
   }
   return api<UserPage>(`${base}?${params}`);
 }

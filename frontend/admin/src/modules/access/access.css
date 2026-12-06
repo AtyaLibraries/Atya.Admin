@@ -1,0 +1,12 @@
+/* Access module styles. Tokens only (see ui/ui.css). */
+.ar-matrix { display: flex; flex-direction: column; gap: var(--density-gap); }
+.ar-matrix__list { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.ar-matrix__item { display: flex; flex-direction: column; gap: var(--space-0-5); }
+.ar-matrix__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ar-matrix__name { color: var(--color-text-primary); }
+.ar-matrix__id { font-size: var(--fs-xs); color: var(--color-text-muted); }
+.ar-matrix__hint { margin: 0; padding-left: calc(var(--icon-sm) + var(--space-2)); font-size: var(--fs-xs); color: var(--color-text-muted); }
+.ar-matrix fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.ar-matrix legend { padding: 0; }
+.ar-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.ar-filter__select { width: auto; min-width: calc(var(--space-16) * 2); }

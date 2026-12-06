@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { UserPlus } from "lucide-react";
 import { Can } from "../../auth/Can";
+import { useCan } from "../../auth/AuthContext";
+import { listRoles, type Role } from "../access/api";
+import "../access/access.css";
 import { Button } from "../../ui/Button";
 import { DataTable, type DataColumn } from "../../ui/DataTable";
 import { Pagination } from "../../ui/Pagination";
@@ -28,6 +31,7 @@ function readQuery(params: URLSearchParams): UserListQuery {
     sort,
     dir,
     search: params.get("search")?.trim() ?? "",
+    role: params.get("role")?.trim() ?? "",
   };
 }
 
@@ -49,7 +53,22 @@ const columns: DataColumn<User>[] = [
 export function UsersListPage() {
   const [params, setParams] = useSearchParams();
   const query = readQuery(params);
-  const { page, pageSize, sort, dir, search } = query;
+  const { page, pageSize, sort, dir, search, role } = query;
+  const canReadRoles = useCan("access.roles.read");
+  const [roleOptions, setRoleOptions] = useState<Role[]>([]);
+
+  useEffect(() => {
+    if (!canReadRoles) {
+      return;
+    }
+    let cancelled = false;
+    listRoles()
+      .then((roles) => !cancelled && setRoleOptions(roles))
+      .catch(() => !cancelled && setRoleOptions([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [canReadRoles]);
 
   const [data, setData] = useState<UserPage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +79,7 @@ export function UsersListPage() {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    listUsers({ page, pageSize, sort, dir, search })
+    listUsers({ page, pageSize, sort, dir, search, role })
       .then((result) => !cancelled && setData(result))
       .catch((failure: unknown) => {
         if (!cancelled) {
@@ -72,7 +91,7 @@ export function UsersListPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, pageSize, sort, dir, search, reloadToken]);
+  }, [page, pageSize, sort, dir, search, role, reloadToken]);
 
   const update = useCallback(
     (patch: Partial<UserListQuery>) => {
@@ -85,6 +104,7 @@ export function UsersListPage() {
         out.set("dir", next.dir);
       }
       if (next.search) out.set("search", next.search);
+      if (next.role) out.set("role", next.role);
       setParams(out);
     },
     [params, setParams],
@@ -95,7 +115,8 @@ export function UsersListPage() {
     update({ sort: column, dir: column === sort ? (dir === "asc" ? "desc" : "asc") : defaultDir(column), page: 1 });
   };
 
-  const filtered = search !== "";
+  const filtered = search !== "" || role !== "";
+  const roleNames = roleOptions.some((r) => r.name === role) || !role ? roleOptions.map((r) => r.name) : [role, ...roleOptions.map((r) => r.name)];
 
   return (
     <div className="ar-page">
@@ -125,11 +146,25 @@ export function UsersListPage() {
           loading={loading}
           error={error}
           onRetry={() => setReloadToken((n) => n + 1)}
-          toolbar={<SearchInput label="Search users" placeholder="Search by email or name" value={search} onSearch={(term) => update({ search: term, page: 1 })} />}
+          toolbar={
+            <div className="ar-filter">
+              <SearchInput label="Search users" placeholder="Search by email or name" value={search} onSearch={(term) => update({ search: term, page: 1 })} />
+              {canReadRoles && (
+                <select className="ar-input ar-filter__select" aria-label="Filter by role" value={role} onChange={(e) => update({ role: e.target.value, page: 1 })}>
+                  <option value="">All roles</option>
+                  {roleNames.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          }
           empty={{
-            title: filtered ? "No users match your search" : "No users yet",
-            message: filtered ? "Try a different email or name." : undefined,
-            action: filtered ? <Button onClick={() => update({ search: "", page: 1 })}>Clear search</Button> : undefined,
+            title: filtered ? "No users match your filters" : "No users yet",
+            message: filtered ? "Try a different email, name or role." : undefined,
+            action: filtered ? <Button onClick={() => update({ search: "", role: "", page: 1 })}>Clear filters</Button> : undefined,
           }}
           footer={data && data.totalCount > 0 && <Pagination page={data.pageNumber} totalPages={data.totalPages} totalCount={data.totalCount} noun={data.totalCount === 1 ? "user" : "users"} onPageChange={(p) => update({ page: p })} />}
         />

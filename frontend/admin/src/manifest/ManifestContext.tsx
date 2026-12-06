@@ -20,11 +20,19 @@ export interface NavigationItem {
   order: number;
 }
 
+export interface PermissionDefinition {
+  name: string;
+  displayName: string;
+  isDangerous: boolean;
+}
+
 /** What the server reports as installed. Source of truth for navigation and which module pages exist. */
 export interface AdminManifest {
   platformVersion: string;
   modules: AdminModuleInfo[];
   navigation: NavigationItem[];
+  /** Every declared permission (platform and modules). */
+  permissions: PermissionDefinition[];
 }
 
 const ManifestContext = createContext<AdminManifest | null>(null);
