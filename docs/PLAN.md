@@ -2,6 +2,17 @@
 
 Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture proposal (private artifact).
 
+## Status (2026-12-06)
+
+| Step | Status | Notes |
+|---|---|---|
+| 0. Repo and skeleton | Done | #1 |
+| 1. Shell and login | Done | #2; owner signed in and saw Home |
+| 2. Module system | In progress | #3; backend, tests, docs done (#9–#12, #14); UI check by owner pending (#13) |
+| 3–7 | Not started | Split into sub-issues when each step starts |
+
+Board: https://github.com/orgs/AtyaLibraries/projects/7
+
 ## Decisions
 
 - **New projects only.** No integration into existing applications.
