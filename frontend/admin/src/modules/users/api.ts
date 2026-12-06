@@ -62,6 +62,7 @@ export function listUsers(query: UserListQuery): Promise<UserPage> {
 export const getUser = (id: string) => api<User>(`${base}/${encodeURIComponent(id)}`);
 export const createUser = (body: UserInput & { password: string }) => api<User>(base, { method: "POST", body });
 export const updateUser = (id: string, body: UserInput) => api<User>(`${base}/${encodeURIComponent(id)}`, { method: "PUT", body });
+export const deleteUser = (id: string) => api<void>(`${base}/${encodeURIComponent(id)}`, { method: "DELETE" });
 export const disableUser = (id: string) => api<void>(`${base}/${encodeURIComponent(id)}/disable`, { method: "POST" });
 export const enableUser = (id: string) => api<void>(`${base}/${encodeURIComponent(id)}/enable`, { method: "POST" });
 export const resetUserPassword = (id: string, newPassword: string) =>

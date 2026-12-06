@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { UserPlus } from "lucide-react";
 import { Can } from "../../auth/Can";
 import { useCan } from "../../auth/AuthContext";
 import { listRoles, type Role } from "../access/api";
 import "../access/access.css";
+import { Alert } from "../../ui/Alert";
 import { Button } from "../../ui/Button";
 import { DataTable, type DataColumn } from "../../ui/DataTable";
 import { Pagination } from "../../ui/Pagination";
@@ -52,6 +53,7 @@ const columns: DataColumn<User>[] = [
 
 export function UsersListPage() {
   const [params, setParams] = useSearchParams();
+  const notice = (useLocation().state as { notice?: string } | null)?.notice ?? null;
   const query = readQuery(params);
   const { page, pageSize, sort, dir, search, role } = query;
   const canReadRoles = useCan("access.roles.read");
@@ -133,6 +135,8 @@ export function UsersListPage() {
           </Link>
         </Can>
       </header>
+
+      {notice && <Alert tone="success">{notice}</Alert>}
 
       <Panel>
         <DataTable

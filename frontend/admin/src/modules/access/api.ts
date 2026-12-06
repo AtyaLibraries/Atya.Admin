@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 export interface Role {
   id: string;
   name: string;
+  description: string | null;
   /** The built-in super-admin role: read-only. */
   isBuiltIn: boolean;
   /** Sorted. For super-admin: every declared permission. */
@@ -21,6 +22,7 @@ export interface RoleRef {
 
 export interface RoleCreateInput {
   name: string;
+  description?: string | null;
   permissions: string[];
 }
 
@@ -39,3 +41,14 @@ export const updateRole = (id: string, body: RoleUpdateInput) => api<Role>(roleP
 export const deleteRole = (id: string) => api<void>(rolePath(id), { method: "DELETE" });
 export const getUserRoles = (userId: string) => api<RoleRef[]>(userRolesPath(userId));
 export const setUserRoles = (userId: string, roleIds: string[]) => api<RoleRef[]>(userRolesPath(userId), { method: "PUT", body: { roleIds } });
+
+export interface EffectivePermission {
+  name: string;
+  displayName: string;
+  isDangerous: boolean;
+  /** Names of the roles that grant it, sorted. */
+  sources: string[];
+}
+
+export const duplicateRole = (id: string, name: string) => api<Role>(`${rolePath(id)}/duplicate`, { method: "POST", body: { name } });
+export const getEffectivePermissions = (userId: string) => api<EffectivePermission[]>(`${base}/users/${encodeURIComponent(userId)}/effective-permissions`);

@@ -14,7 +14,7 @@ interface PermissionMatrixProps {
 }
 
 /** Display name of a permission group: the module's display name; `admin` is the platform itself. */
-function groupTitle(groupId: string, modules: { id: string; displayName: string }[]): string {
+export function groupTitle(groupId: string, modules: { id: string; displayName: string }[]): string {
   if (groupId === "admin") {
     return "Platform";
   }

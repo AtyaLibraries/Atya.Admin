@@ -14,7 +14,9 @@ const columns: DataColumn<Role>[] = [
     header: "Name",
     render: (r) => (
       <>
-        {r.name} {r.isBuiltIn && <Badge tone="info">Built-in</Badge>}
+        {r.name} {r.isBuiltIn && <Badge tone="info">Built-in</Badge>}{" "}
+        {r.userCount === 0 && !r.isBuiltIn && <Badge tone="neutral">Unused</Badge>}
+        {r.description && <span className="ar-muted ar-matrix__id"> {r.description}</span>}
       </>
     ),
   },
