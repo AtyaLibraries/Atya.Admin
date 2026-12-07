@@ -20,7 +20,8 @@ public sealed class RolesTests(E2EFixture fixture) : BrowserTest(fixture)
         await Page.GetByRole(AriaRole.Checkbox, new() { Name = "View users", Exact = true }).CheckAsync();
         await Button("Create role").ClickAsync();
         await Expect(Page.GetByText("Role created.")).ToBeVisibleAsync();
-        await Expect(Heading(roleName)).ToBeVisibleAsync();
+        // The heading also holds an "Unused" badge, so match the name loosely.
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = roleName, Level = 1 })).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Checkbox, new() { Name = "View users", Exact = true })).ToBeCheckedAsync();
 
         // The role is listed with one permission.

@@ -55,6 +55,11 @@ public sealed class SignInTests(E2EFixture fixture) : BrowserTest(fixture)
         await Expect(Heading("Sign in")).ToBeVisibleAsync();
         await Expect(Page.GetByText("Your session has ended. Sign in again.")).ToBeVisibleAsync();
 
-        await SignInAsync();
+
+        // Signing in again returns to the page that was open.
+        await Page.GetByLabel("Email").FillAsync(E2EFixture.AdminEmail);
+        await Page.GetByLabel("Password").FillAsync(E2EFixture.AdminPassword);
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Sign in", Exact = true }).ClickAsync();
+        await Expect(Heading("Roles")).ToBeVisibleAsync();
     }
 }

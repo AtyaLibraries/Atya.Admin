@@ -20,10 +20,10 @@
   --a-700: oklch(0.44 0.09 var(--accent-h));
 
   /* Primitive: status + chart hues */
-  --green-400:#5fd38a; --green-600:#1e8a4c;
+  --green-400:#5fd38a; --green-600:#1e8a4c; --green-700:#17703d;
   --amber-400:#f2b84b; --amber-600:#9a6100;
   --red-400:#f26b6b;   --red-600:#c62f36;  --red-700:#a8262c;
-  --blue-400:#5aa9f5;  --blue-600:#1f68c1;
+  --blue-400:#5aa9f5;  --blue-600:#1f68c1;  --blue-700:#1a5599;
   --violet-400:#a891f5; --violet-600:#6a4fd1;
   --pink-400:#ee7ab0;  --pink-600:#b8387a;
 
@@ -137,8 +137,9 @@
   --color-text-muted: var(--n-600);
   --color-text-disabled: var(--n-400);
   --color-text-inverse: var(--n-0);
-  --color-text-accent: var(--a-600);
-  --color-text-link: var(--a-600);
+  /* a-600 is 4.3:1 on the light canvas; accent text needs 4.5:1 */
+  --color-text-accent: var(--a-700);
+  --color-text-link: var(--a-700);
 
   --color-border-subtle: rgba(18,24,31,.08);
   --color-border-default: rgba(18,24,31,.14);
@@ -158,10 +159,10 @@
   --color-action-danger-bg-hover: var(--red-700);
   --color-action-danger-fg: var(--n-0);
 
-  --color-status-success-fg: var(--green-600); --color-status-success-bg: rgba(30,138,76,.09);  --color-status-success-border: rgba(30,138,76,.30);
+  --color-status-success-fg: var(--green-700); --color-status-success-bg: rgba(30,138,76,.09);  --color-status-success-border: rgba(30,138,76,.30);
   --color-status-warning-fg: var(--amber-600); --color-status-warning-bg: rgba(154,97,0,.09);   --color-status-warning-border: rgba(154,97,0,.30);
   --color-status-error-fg: var(--red-600);     --color-status-error-bg: rgba(198,47,54,.08);   --color-status-error-border: rgba(198,47,54,.30);
-  --color-status-info-fg: var(--blue-600);     --color-status-info-bg: rgba(31,104,193,.08);   --color-status-info-border: rgba(31,104,193,.30);
+  --color-status-info-fg: var(--blue-700);     --color-status-info-bg: rgba(31,104,193,.08);   --color-status-info-border: rgba(31,104,193,.30);
   --color-status-neutral-fg: var(--n-700);     --color-status-neutral-bg: rgba(18,24,31,.05);  --color-status-neutral-border: rgba(18,24,31,.16);
 
   --chart-1: var(--a-600); --chart-2: var(--n-300); --chart-3: var(--blue-600); --chart-4: var(--amber-600); --chart-5: var(--violet-600); --chart-6: var(--pink-600);

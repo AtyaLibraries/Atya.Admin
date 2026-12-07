@@ -26,7 +26,7 @@ public sealed class UsersTests(E2EFixture fixture) : BrowserTest(fixture)
 
         // Edit.
         await Page.GetByLabel("Search users").FillAsync(email);
-        await row.GetByRole(AriaRole.Link, new() { Name = displayName }).ClickAsync();
+        await row.GetByRole(AriaRole.Link, new() { Name = email }).ClickAsync();
         await Expect(Heading(displayName)).ToBeVisibleAsync();
         string renamed = displayName + " renamed";
         await Textbox("Display name").FillAsync(renamed);

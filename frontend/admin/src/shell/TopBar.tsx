@@ -56,13 +56,14 @@ export function TopBar({ onToggleNav, navOpen }: { onToggleNav: () => void; navO
         </IconButton>
 
         {user && (
-          <Link to="/account" className="ar-user" title="My account" aria-label="My account">
+          <Link to="/account" className="ar-user" title="My account">
             <span className="ar-avatar" aria-hidden="true">
               {initials(user.displayName)}
             </span>
             <span className="ar-user__text">
               <span className="ar-user__name">{user.displayName}</span>
               <span className="ar-user__email">{user.email}</span>
+              <span className="ar-visually-hidden">, My account</span>
             </span>
           </Link>
         )}
