@@ -33,6 +33,10 @@ export function RoleEditPage() {
   const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
   const [notice, setNotice] = useState<string | null>((location.state as { notice?: string } | null)?.notice ?? null);
 
+  // Creating a role navigates from /roles/new to /roles/:id without remounting: pick up the notice sent along.
+  const navigationNotice = (location.state as { notice?: string } | null)?.notice ?? null;
+  useEffect(() => setNotice(navigationNotice), [navigationNotice]);
+
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
