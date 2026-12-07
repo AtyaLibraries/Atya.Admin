@@ -32,7 +32,7 @@ public sealed class EmailTemplateTests
             .AddModule(new TemplateModule("orders", [Template()]))
             .Build();
 
-        AdminEmailTemplateInfo info = manifest.EmailTemplates.Should().ContainSingle().Which;
+        AdminEmailTemplateInfo info = manifest.EmailTemplates.Where(t => t.ModuleId is not null).Should().ContainSingle().Which; // the platform's own admin.* templates are there too
         info.ModuleId.Should().Be("orders");
         info.Definition.Key.Should().Be("orders.shipped");
     }
