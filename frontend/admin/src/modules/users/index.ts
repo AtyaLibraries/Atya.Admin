@@ -1,5 +1,6 @@
 import { defineAdminModule } from "../types";
 import { UserCreatePage } from "./UserCreatePage";
+import { UserInvitePage } from "./UserInvitePage";
 import { UserDetailsPage } from "./UserDetailsPage";
 import { UsersListPage } from "./UsersListPage";
 
@@ -9,6 +10,7 @@ export const usersModule = defineAdminModule({
   routes: [
     { path: "/users", component: UsersListPage, permission: "users.read" },
     { path: "/users/new", component: UserCreatePage, permission: "users.write" },
+    { path: "/users/invite", component: UserInvitePage, permission: "users.write" },
     { path: "/users/:id", component: UserDetailsPage, permission: "users.read" },
   ],
 });

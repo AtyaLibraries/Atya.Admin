@@ -9,6 +9,8 @@ export interface CurrentUser {
   permissions: string[];
   /** Two-factor sign-in is on for this account. */
   twoFactorEnabled: boolean;
+  /** The email address was confirmed (invitation accepted or verification link used). */
+  emailConfirmed: boolean;
   /** The server requires this user to set up two-factor or a passkey before anything else. */
   twoFactorSetupRequired: boolean;
 }
@@ -41,6 +43,8 @@ interface AuthContextValue {
   reload(): void;
   /** Replaces the signed-in user, e.g. after a profile change. No-op when nobody is signed in. */
   setUser(user: CurrentUser): void;
+  /** Starts a session from a user the server already signed in (accepting an invitation). */
+  startSession(user: CurrentUser): void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -105,7 +109,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession((current) => (current.status === "authenticated" ? { status: "authenticated", user } : current));
   }, []);
 
-  const value = useMemo(() => ({ session, login, loginTwoFactor, loginPasskey, logout, reload, setUser }), [session, login, loginTwoFactor, loginPasskey, logout, reload, setUser]);
+  const startSession = useCallback((user: CurrentUser) => setSession({ status: "authenticated", user }), []);
+
+  const value = useMemo(() => ({ session, login, loginTwoFactor, loginPasskey, logout, reload, setUser, startSession }), [session, login, loginTwoFactor, loginPasskey, logout, reload, setUser, startSession]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

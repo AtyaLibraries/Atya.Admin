@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
-import { UserPlus } from "lucide-react";
+import { Mail, UserPlus } from "lucide-react";
 import { Can } from "../../auth/Can";
 import { useCan } from "../../auth/AuthContext";
 import { listRoles, type Role } from "../access/api";
@@ -129,10 +129,16 @@ export function UsersListPage() {
           <p className="ar-page__lead">Accounts that can sign in to this admin.</p>
         </div>
         <Can permission="users.write">
-          <Link to="/users/new" className="ar-button ar-button--primary">
-            <UserPlus aria-hidden="true" />
-            <span>New user</span>
-          </Link>
+          <div className="ar-form__actions">
+            <Link to="/users/invite" className="ar-button ar-button--secondary">
+              <Mail aria-hidden="true" />
+              <span>Invite user</span>
+            </Link>
+            <Link to="/users/new" className="ar-button ar-button--primary">
+              <UserPlus aria-hidden="true" />
+              <span>New user</span>
+            </Link>
+          </div>
         </Can>
       </header>
 
