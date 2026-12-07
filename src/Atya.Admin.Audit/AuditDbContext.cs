@@ -103,4 +103,11 @@ internal sealed class AuditModuleDatabase(IServiceScopeFactory scopeFactory) : I
         AuditDbContext db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
         await db.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    public async Task<bool> HasPendingMigrationsAsync(CancellationToken cancellationToken)
+    {
+        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+        AuditDbContext db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
+        return (await db.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any();
+    }
 }

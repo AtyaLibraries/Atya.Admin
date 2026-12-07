@@ -20,6 +20,7 @@ internal sealed partial class AdminStartupService(
     IOptions<AdminOptions> options,
     IHostEnvironment environment,
     IAdminManifest manifest,
+    PendingMigrationsState pendingMigrations,
     TimeProvider timeProvider,
     ILogger<AdminStartupService> logger) : IHostedService
 {
@@ -49,6 +50,11 @@ internal sealed partial class AdminStartupService(
             }
         }
 
+        else
+        {
+            await CheckPendingMigrationsAsync(services, cancellationToken).ConfigureAwait(false);
+        }
+
         try
         {
             await PrepareAccessAsync(services, settings.Bootstrap, cancellationToken).ConfigureAwait(false);
@@ -57,6 +63,39 @@ internal sealed partial class AdminStartupService(
         {
             // Database unreachable or schema not applied yet: health checks report it; requests will fail until fixed.
             LogAccessPreparationFailed(logger, exception);
+        }
+    }
+
+    private async Task CheckPendingMigrationsAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var pending = new List<string>();
+        try
+        {
+            AdminIdentityDbContext db = services.GetRequiredService<AdminIdentityDbContext>();
+            if ((await db.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any())
+            {
+                pending.Add(AdminIdentityDbContext.Schema);
+            }
+
+            foreach (IAdminModuleDatabase moduleDatabase in services.GetServices<IAdminModuleDatabase>())
+            {
+                if (await moduleDatabase.HasPendingMigrationsAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    pending.Add(moduleDatabase.Schema);
+                }
+            }
+        }
+        catch (Exception exception) when (IsDatabaseFailure(exception))
+        {
+            // Database unreachable: the postgres health check reports it.
+            LogPendingMigrationsCheckFailed(logger, exception);
+            return;
+        }
+
+        if (pending.Count > 0)
+        {
+            pendingMigrations.Set(pending);
+            LogPendingMigrations(logger, string.Join(", ", pending));
         }
     }
 
@@ -115,6 +154,12 @@ internal sealed partial class AdminStartupService(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Applied admin database migrations for schema '{Schema}'.")]
     private static partial void LogMigrationsApplied(ILogger logger, string schema);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Pending migrations in schemas: {Schemas}. Apply the SQL scripts, or set 'Admin:Database:ApplyMigrationsOnStartup' to true for a one-off. The ready health check reports Unhealthy until then.")]
+    private static partial void LogPendingMigrations(ILogger logger, string schemas);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not check for pending migrations because the database is not reachable.")]
+    private static partial void LogPendingMigrationsCheckFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Created the first administrator '{Email}' from 'Admin:Bootstrap'. Remove the bootstrap password from configuration.")]
     private static partial void LogBootstrapAdminCreated(ILogger logger, string email);

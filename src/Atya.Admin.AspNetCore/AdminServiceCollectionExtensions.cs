@@ -57,10 +57,12 @@ public static class AdminServiceCollectionExtensions
         AddIdentity(services);
 
         services.AddProblemDetails();
+        services.AddSingleton<PendingMigrationsState>();
         services.AddHostedService<AdminStartupService>();
         services.AddAtyaWebHealthChecks(healthChecks => healthChecks
             .AddCheck("self", () => HealthCheckResult.Healthy(), tags: [AtyaHealthCheckTags.Live])
-            .AddCheck<PostgresHealthCheck>(PostgresHealthCheck.Name, HealthStatus.Unhealthy, tags: [AtyaHealthCheckTags.Ready]));
+            .AddCheck<PostgresHealthCheck>(PostgresHealthCheck.Name, HealthStatus.Unhealthy, tags: [AtyaHealthCheckTags.Ready])
+            .AddCheck<PendingMigrationsHealthCheck>(PendingMigrationsHealthCheck.Name, HealthStatus.Unhealthy, tags: [AtyaHealthCheckTags.Ready]));
 
         return services;
     }

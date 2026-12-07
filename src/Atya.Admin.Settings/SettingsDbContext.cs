@@ -106,4 +106,11 @@ internal sealed class SettingsModuleDatabase(IServiceScopeFactory scopeFactory) 
         SettingsDbContext db = scope.ServiceProvider.GetRequiredService<SettingsDbContext>();
         await db.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    public async Task<bool> HasPendingMigrationsAsync(CancellationToken cancellationToken)
+    {
+        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+        SettingsDbContext db = scope.ServiceProvider.GetRequiredService<SettingsDbContext>();
+        return (await db.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any();
+    }
 }
