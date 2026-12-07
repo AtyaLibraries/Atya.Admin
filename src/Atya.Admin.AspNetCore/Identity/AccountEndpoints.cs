@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -25,16 +26,17 @@ internal static class AccountEndpoints
     {
         RouteGroupBuilder account = api.MapGroup("/account");
 
-        account.MapPut("/profile", UpdateProfileAsync);
-        account.MapPost("/change-password", ChangePasswordAsync);
-        account.MapPost("/sign-out-others", SignOutOthersAsync);
+        account.MapPut("/profile", UpdateProfileAsync).Audited("account.profile");
+        account.MapPost("/change-password", ChangePasswordAsync).Audited("account.change-password");
+        account.MapPost("/sign-out-others", SignOutOthersAsync).Audited("account.sign-out-others");
     }
 
     internal static async Task<Results<Ok<CurrentUserResponse>, ValidationProblem, UnauthorizedHttpResult>> UpdateProfileAsync(
         UpdateProfileRequest request,
         ClaimsPrincipal principal,
         UserManager<AdminUser> users,
-        IAdminPermissionService permissions)
+        IAdminPermissionService permissions,
+        IAdminAuditContext audit)
     {
         AdminUser? user = await users.GetUserAsync(principal).ConfigureAwait(false);
         if (user is null)
@@ -42,6 +44,7 @@ internal static class AccountEndpoints
             return TypedResults.Unauthorized();
         }
 
+        audit.Target("user", user.Id.ToString(), user.Email);
         string displayName = request.DisplayName?.Trim() ?? string.Empty;
         if (displayName.Length == 0)
         {
@@ -53,8 +56,14 @@ internal static class AccountEndpoints
             return Invalid("displayName", $"Display name must be at most {MaxDisplayNameLength} characters.");
         }
 
+        string? previousName = user.DisplayName;
         user.DisplayName = displayName;
         IdentityResult updated = await users.UpdateAsync(user).ConfigureAwait(false);
+        if (updated.Succeeded && !string.Equals(previousName, displayName, StringComparison.Ordinal))
+        {
+            audit.Change("displayName", previousName, displayName);
+        }
+
         return updated.Succeeded
             ? TypedResults.Ok(AuthEndpoints.ToResponse(user, await permissions.GetGrantedAsync(user).ConfigureAwait(false)))
             : TypedResults.ValidationProblem(ToErrors(updated.Errors, "displayName"));
@@ -64,7 +73,8 @@ internal static class AccountEndpoints
         ChangePasswordRequest request,
         ClaimsPrincipal principal,
         UserManager<AdminUser> users,
-        SignInManager<AdminUser> signIn)
+        SignInManager<AdminUser> signIn,
+        IAdminAuditContext audit)
     {
         AdminUser? user = await users.GetUserAsync(principal).ConfigureAwait(false);
         if (user is null)
@@ -72,6 +82,7 @@ internal static class AccountEndpoints
             return TypedResults.Unauthorized();
         }
 
+        audit.Target("user", user.Id.ToString(), user.Email);
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         if (string.IsNullOrEmpty(request.CurrentPassword))
         {
@@ -100,6 +111,7 @@ internal static class AccountEndpoints
             return TypedResults.ValidationProblem(ToErrors(result.Errors, "newPassword"));
         }
 
+        audit.Note("Password changed by the user"); // never the passwords themselves
         await signIn.RefreshSignInAsync(user).ConfigureAwait(false); // keep this session
         return TypedResults.NoContent();
     }
@@ -107,7 +119,8 @@ internal static class AccountEndpoints
     internal static async Task<Results<NoContent, UnauthorizedHttpResult>> SignOutOthersAsync(
         ClaimsPrincipal principal,
         UserManager<AdminUser> users,
-        SignInManager<AdminUser> signIn)
+        SignInManager<AdminUser> signIn,
+        IAdminAuditContext audit)
     {
         AdminUser? user = await users.GetUserAsync(principal).ConfigureAwait(false);
         if (user is null)
@@ -115,6 +128,8 @@ internal static class AccountEndpoints
             return TypedResults.Unauthorized();
         }
 
+        audit.Target("user", user.Id.ToString(), user.Email);
+        audit.Note("Signed out all other sessions");
         await users.UpdateSecurityStampAsync(user).ConfigureAwait(false);
         await signIn.RefreshSignInAsync(user).ConfigureAwait(false);
         return TypedResults.NoContent();

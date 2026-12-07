@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
 using Atya.Admin.Modules;
@@ -69,13 +70,16 @@ internal static class UserRoleEndpoints
         UserManager<AdminUser> users,
         RoleManager<AdminRole> roles,
         IAdminManifest manifest,
-        IAdminPermissionService permissions)
+        IAdminPermissionService permissions,
+        IAdminAuditContext audit)
     {
         AdminUser? user = await users.FindByIdAsync(userId.ToString()).ConfigureAwait(false);
         if (user is null)
         {
             return AccessRules.UserNotFound();
         }
+
+        audit.Target("user", user.Id.ToString(), user.Email);
 
         if (request.RoleIds is null)
         {
@@ -157,6 +161,16 @@ internal static class UserRoleEndpoints
             {
                 return AccessRules.Failed(added);
             }
+        }
+
+        if (toAdd.Length > 0)
+        {
+            audit.Change("rolesAdded", null, toAdd.Select(r => r.Name!).Order(StringComparer.Ordinal).ToArray());
+        }
+
+        if (toRemove.Length > 0)
+        {
+            audit.Change("rolesRemoved", null, toRemove.Select(r => r.Name!).Order(StringComparer.Ordinal).ToArray());
         }
 
         return Results.Ok(await RolesOfAsync(user, users, roles).ConfigureAwait(false));

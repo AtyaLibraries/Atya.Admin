@@ -1,3 +1,4 @@
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Modules;
 using Microsoft.AspNetCore.Builder;
@@ -52,8 +53,8 @@ public sealed class SettingsModule : IAdminModule
         ArgumentNullException.ThrowIfNull(group);
         group.MapGet("/", SettingEndpoints.ListAsync).RequirePermission(ReadPermission);
         group.MapGet("/{key}", SettingEndpoints.GetAsync).RequirePermission(ReadPermission);
-        group.MapPut("/{key}", SettingEndpoints.SaveAsync).RequirePermission(WritePermission);
-        group.MapPost("/{key}/reset", SettingEndpoints.ResetAsync).RequirePermission(WritePermission);
+        group.MapPut("/{key}", SettingEndpoints.SaveAsync).RequirePermission(WritePermission).Audited("settings.update");
+        group.MapPost("/{key}/reset", SettingEndpoints.ResetAsync).RequirePermission(WritePermission).Audited("settings.reset");
         group.MapGet("/{key}/history", SettingEndpoints.HistoryAsync).RequirePermission(ReadPermission);
     }
 }

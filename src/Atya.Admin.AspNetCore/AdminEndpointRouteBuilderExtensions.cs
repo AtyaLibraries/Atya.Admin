@@ -1,3 +1,4 @@
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
 using Atya.Admin.Modules;
@@ -35,6 +36,7 @@ public static class AdminEndpointRouteBuilderExtensions
         RouteGroupBuilder api = endpoints.MapGroup(ApiPrefix)
             .RequireAuthorization()
             .AddEndpointFilter<AdminRequestHeaderFilter>()
+            .AddEndpointFilter<AdminAuditFilter>()
             .WithMetadata(AdminEndpointMetadata.Instance);
 
         // Sign-in/out and the session work for any signed-in user; everything else needs admin.access.

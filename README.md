@@ -13,6 +13,7 @@ A modular admin platform for new ASP.NET Core 10 applications: React admin UI (A
 | `src/Atya.Admin.Users` | Module `users`: Users page and `/api/admin/users` (list, create, edit, disable, reset password) |
 | `src/Atya.Admin.Access` | Module `access`: roles, the permission matrix and assigning roles to users (`/api/admin/access`) |
 | `src/Atya.Admin.Settings` | Module `settings`: typed settings that modules declare, the Settings page, change history (`/api/admin/settings`). Owns the database schema `settings` |
+| `src/Atya.Admin.Audit` | Module `audit`: the append-only audit log of every admin write, the Audit log API (`/api/admin/audit`) and retention. Owns the database schema `audit` |
 | `src/Atya.Admin.Ui` | Ships the built admin UI as static web assets under `/admin` |
 | `frontend/admin` | Admin UI source: React + TypeScript + Vite, Arcline tokens |
 | `samples/Atya.Admin.DemoHost` | Demo web app that uses the platform |
@@ -100,6 +101,7 @@ Startup fails with a coded error when the module set is wrong:
 | ADM0011 | A setting key is malformed, does not start with its module id, or looks like a secret |
 | ADM0012 | A setting is declared twice |
 | ADM0013 | A setting definition is invalid (bad default, Choice without options, Min above Max, undeclared permission) |
+| ADM0014 | A state-changing admin endpoint (anything but GET/HEAD/OPTIONS) has no `.Audited(...)` action |
 
 ## Permissions
 
@@ -135,9 +137,28 @@ int max = await settings.GetAsync<int>("orders.checkout.max-items", cancellation
 - Values of settings that are no longer declared stay in the table and are ignored.
 - Single instance: stored values are cached in memory and the cache is dropped on every write on that server. With several servers, the others see a change after they restart.
 
+## Audit
+
+Every state-changing admin endpoint must say what it does, so it ends up in the audit log: `.Audited("orders.cancel")` next to `RequirePermission` (lowercase dotted name, first segment = module id; `auth.` and `account.` are for the platform's own endpoints). A write endpoint without it fails startup with ADM0014.
+
+```csharp
+group.MapPost("/{id:guid}/cancel", CancelAsync).RequirePermission("orders.write").Audited("orders.cancel");
+
+// in the handler: inject IAdminAuditContext (scoped) and say what you acted on
+audit.Target("order", order.Id.ToString(), order.Number);
+audit.Change("status", "open", "cancelled");
+audit.Note("Cancelled at the customer's request");
+```
+
+- After the endpoint runs, the platform records one entry whatever the result: action, module, `succeeded` (2xx) or `failed`, status code, who (signed-in user id and email), IP (the connection's remote address; forwarded headers only if the host configured them), user agent (max 512 characters), trace id, and the target, changes and note from `IAdminAuditContext`. Requests rejected before the endpoint runs (401, 403, missing `X-Atya-Admin`) are not recorded.
+- **Never recorded:** request or response bodies, passwords, tokens, security stamps, password hashes. Only what a handler puts in the context, so never pass secrets to `Change` or `Note` (a password reset records only a note). Keep values small.
+- Writing an entry never fails the request; a failure is logged at Error level.
+- Without the Audit module `IAdminAuditLog` discards entries. Register `AuditModule` (permission `audit.read`) to keep them in `audit.audit_entries`. The log is append-only: there is no API to change or delete entries.
+- **Retention:** the setting `audit.retention.days` (default 365, 7-3650) controls how long entries are kept; a hosted service deletes older entries once a day, the first time shortly after startup.
+
 ## Module databases
 
-Every module that stores data owns one PostgreSQL schema (the Settings module owns `settings`, the platform owns `identity`). A module registers an `IAdminModuleDatabase`; startup applies it after the identity migration whenever migrations run. Its DbContext shares the platform connection and keeps its history in its own schema:
+Every module that stores data owns one PostgreSQL schema (the Settings module owns `settings`, the Audit module owns `audit`, the platform owns `identity`). A module registers an `IAdminModuleDatabase`; startup applies it after the identity migration whenever migrations run. Its DbContext shares the platform connection and keeps its history in its own schema:
 
 ```csharp
 services.AddDbContext<OrdersDbContext>((provider, options) => AdminDatabase.Configure(options, provider, "orders"));
@@ -170,4 +191,10 @@ A module with its own schema has its own migrations. For example, the Settings m
 
 ```powershell
 dotnet ef migrations add <Name> --project src/Atya.Admin.Settings --startup-project src/Atya.Admin.Settings --context SettingsDbContext --output-dir Migrations
+```
+
+The Audit module works the same way:
+
+```powershell
+dotnet ef migrations add <Name> --project src/Atya.Admin.Audit --startup-project src/Atya.Admin.Audit --context AuditDbContext --output-dir Migrations
 ```

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
 using Atya.Admin.Modules;
@@ -64,6 +65,7 @@ internal static class SettingEndpoints
         IAdminPermissionService permissions,
         UserManager<AdminUser> users,
         DatabaseAdminSettings cache,
+        IAdminAuditContext audit,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -71,6 +73,8 @@ internal static class SettingEndpoints
         {
             return NotFound();
         }
+
+        audit.Target("setting", key, info.Definition.DisplayName);
 
         IReadOnlySet<string> granted = await permissions.GetGrantedAsync(principal).ConfigureAwait(false);
         if (!MayChange(info.Definition, granted))
@@ -140,6 +144,7 @@ internal static class SettingEndpoints
             return failed;
         }
 
+        audit.Change("value", current, check.Value);
         return Results.Ok(ToResponse(info, manifest, row, granted));
     }
 
@@ -152,6 +157,7 @@ internal static class SettingEndpoints
         IAdminPermissionService permissions,
         UserManager<AdminUser> users,
         DatabaseAdminSettings cache,
+        IAdminAuditContext audit,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -159,6 +165,8 @@ internal static class SettingEndpoints
         {
             return NotFound();
         }
+
+        audit.Target("setting", key, info.Definition.DisplayName);
 
         IReadOnlySet<string> granted = await permissions.GetGrantedAsync(principal).ConfigureAwait(false);
         if (!MayChange(info.Definition, granted))
@@ -188,6 +196,7 @@ internal static class SettingEndpoints
             return Results.Ok(ToResponse(info, manifest, null, granted));
         }
 
+        object? before = EffectiveValue(info.Definition, row);
         db.Values.Remove(row);
         db.Changes.Add(new SettingChangeRow
         {
@@ -204,6 +213,8 @@ internal static class SettingEndpoints
             return failed;
         }
 
+        audit.Change("value", before, info.Definition.DefaultValue);
+        audit.Note("Reset to the default value");
         return Results.Ok(ToResponse(info, manifest, null, granted));
     }
 

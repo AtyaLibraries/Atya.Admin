@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
 using Atya.Admin.Modules;
@@ -33,7 +34,8 @@ internal static class RoleEndpoints
         RoleManager<AdminRole> roles,
         UserManager<AdminUser> users,
         IAdminManifest manifest,
-        IAdminPermissionService permissions)
+        IAdminPermissionService permissions,
+        IAdminAuditContext audit)
     {
         string name = request.Name?.Trim() ?? string.Empty;
         string[] requested = Distinct(request.Permissions);
@@ -52,11 +54,24 @@ internal static class RoleEndpoints
             return AccessRules.RuleViolation(notHeld);
         }
 
+        audit.Target("role", null, name);
         var role = new AdminRole { Name = name, Description = description };
         IdentityResult created = await roles.CreateAsync(role).ConfigureAwait(false);
         if (!created.Succeeded)
         {
             return AccessRules.Failed(created);
+        }
+
+        audit.Target("role", role.Id.ToString(), name);
+        audit.Change("name", null, name);
+        if (description is not null)
+        {
+            audit.Change("description", null, description);
+        }
+
+        if (requested.Length > 0)
+        {
+            audit.Change("permissionsAdded", null, requested);
         }
 
         foreach (string permission in requested)
@@ -80,13 +95,16 @@ internal static class RoleEndpoints
         RoleManager<AdminRole> roles,
         UserManager<AdminUser> users,
         IAdminManifest manifest,
-        IAdminPermissionService permissions)
+        IAdminPermissionService permissions,
+        IAdminAuditContext audit)
     {
         AdminRole? role = await roles.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (role is null)
         {
             return AccessRules.RoleNotFound();
         }
+
+        audit.Target("role", role.Id.ToString(), role.Name);
 
         // R3
         if (AccessRules.IsBuiltIn(role))
@@ -142,6 +160,8 @@ internal static class RoleEndpoints
         }
 
         // UpdateAsync always runs: it also changes the concurrency stamp, which claim changes alone do not.
+        string? oldName = role.Name;
+        string? oldDescription = role.Description;
         role.Name = name;
         role.Description = description;
         IdentityResult updated = await roles.UpdateAsync(role).ConfigureAwait(false);
@@ -170,6 +190,27 @@ internal static class RoleEndpoints
             }
         }
 
+        audit.Target("role", role.Id.ToString(), name);
+        if (renamed)
+        {
+            audit.Change("name", oldName, name);
+        }
+
+        if (!string.Equals(oldDescription, description, StringComparison.Ordinal))
+        {
+            audit.Change("description", oldDescription, description);
+        }
+
+        if (addedPermissions.Length > 0)
+        {
+            audit.Change("permissionsAdded", null, addedPermissions);
+        }
+
+        if (removedPermissions.Length > 0)
+        {
+            audit.Change("permissionsRemoved", null, removedPermissions);
+        }
+
         AdminRole stored = (await roles.FindByIdAsync(id.ToString()).ConfigureAwait(false))!;
         return Results.Ok(await ToResponseAsync(stored, roles, users, manifest).ConfigureAwait(false));
     }
@@ -181,13 +222,16 @@ internal static class RoleEndpoints
         RoleManager<AdminRole> roles,
         UserManager<AdminUser> users,
         IAdminManifest manifest,
-        IAdminPermissionService permissions)
+        IAdminPermissionService permissions,
+        IAdminAuditContext audit)
     {
         AdminRole? source = await roles.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (source is null)
         {
             return AccessRules.RoleNotFound();
         }
+
+        audit.Target("role", source.Id.ToString(), source.Name);
 
         // R3
         if (AccessRules.IsBuiltIn(source))
@@ -224,6 +268,9 @@ internal static class RoleEndpoints
             return AccessRules.Failed(created);
         }
 
+        audit.Target("role", copy.Id.ToString(), name);
+        audit.Note($"Duplicated from role '{source.Name}'");
+
         foreach (string permission in known)
         {
             IdentityResult added = await roles.AddClaimAsync(copy, new Claim(AdminPermissions.ClaimType, permission)).ConfigureAwait(false);
@@ -243,13 +290,16 @@ internal static class RoleEndpoints
         RoleManager<AdminRole> roles,
         UserManager<AdminUser> users,
         IAdminManifest manifest,
-        IAdminPermissionService permissions)
+        IAdminPermissionService permissions,
+        IAdminAuditContext audit)
     {
         AdminRole? role = await roles.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (role is null)
         {
             return AccessRules.RoleNotFound();
         }
+
+        audit.Target("role", role.Id.ToString(), role.Name);
 
         // R3
         if (AccessRules.IsBuiltIn(role))

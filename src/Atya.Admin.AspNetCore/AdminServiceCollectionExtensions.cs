@@ -1,3 +1,4 @@
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
 using Atya.Admin.Modules;
@@ -32,7 +33,7 @@ public static class AdminServiceCollectionExtensions
     /// <param name="configure">Chooses the modules, for example <c>admin =&gt; admin.AddModule&lt;SystemInfoModule&gt;()</c>.</param>
     /// <param name="connectionStringName">The name of the connection string under <c>ConnectionStrings</c>.</param>
     /// <returns>The same service collection.</returns>
-    /// <exception cref="AdminConfigurationException">The module set is invalid (ADM0001–ADM0013).</exception>
+    /// <exception cref="AdminConfigurationException">The module set is invalid (ADM0001–ADM0014).</exception>
     public static IServiceCollection AddAtyaAdmin(
         this IServiceCollection services,
         Action<AdminBuilder>? configure = null,
@@ -47,6 +48,8 @@ public static class AdminServiceCollectionExtensions
         services.AddSingleton(manifest);
         services.AddSingleton<IAdminManifest>(manifest);
 
+        services.TryAddSingleton<IAdminAuditLog, NoOpAdminAuditLog>(); // the Audit module registers the database-backed one first
+        services.AddScoped<IAdminAuditContext, AdminAuditContext>();
         services.TryAddSingleton<IAdminSettings, DefaultAdminSettings>(); // the Settings module registers the database-backed one first
 
         services.AddOptions<AdminOptions>().BindConfiguration(AdminOptions.SectionName);

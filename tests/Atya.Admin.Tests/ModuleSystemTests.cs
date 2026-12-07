@@ -1,3 +1,4 @@
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Modules;
 using Microsoft.AspNetCore.Http;
@@ -216,6 +217,56 @@ public sealed class ModuleSystemTests
         validate.Should().NotThrow();
     }
 
+    [Theory]
+    [InlineData("POST")]
+    [InlineData("PUT")]
+    [InlineData("PATCH")]
+    [InlineData("DELETE")]
+    public void ADM0014_rejects_state_changing_admin_endpoints_without_an_audit_action(string method)
+    {
+        var endpoints = new DefaultEndpointDataSource(
+            Endpoint("/api/admin/orders/{id}", method, admin: true, audited: false, module: "orders", AdminPermissions.AdminAccess, "orders.write"));
+
+        Action validate = () => AdminEndpointValidator.Validate(endpoints, "/api/admin", [AdminPermissions.AdminAccess, "orders.write"]);
+
+        validate.Should().Throw<AdminConfigurationException>().Which.ErrorId.Should().Be(AdminErrorIds.UnauditedEndpoint).And.Be("ADM0014");
+    }
+
+    [Fact]
+    public void ADM0014_also_covers_platform_endpoints_that_are_not_in_a_module()
+    {
+        var endpoints = new DefaultEndpointDataSource(Endpoint("/api/admin/auth/login", "POST", admin: true, audited: false));
+
+        Action validate = () => AdminEndpointValidator.Validate(endpoints, "/api/admin");
+
+        validate.Should().Throw<AdminConfigurationException>().Which.ErrorId.Should().Be("ADM0014");
+    }
+
+    [Theory]
+    [InlineData("GET")]
+    [InlineData("HEAD")]
+    [InlineData("OPTIONS")]
+    public void Read_only_admin_endpoints_need_no_audit_action(string method)
+    {
+        var endpoints = new DefaultEndpointDataSource(
+            Endpoint("/api/admin/orders", method, admin: true, audited: false, module: "orders", AdminPermissions.AdminAccess, "orders.read"));
+
+        Action validate = () => AdminEndpointValidator.Validate(endpoints, "/api/admin", [AdminPermissions.AdminAccess, "orders.read"]);
+
+        validate.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Audited_state_changing_admin_endpoints_pass()
+    {
+        var endpoints = new DefaultEndpointDataSource(
+            Endpoint("/api/admin/orders/{id}", "DELETE", admin: true, audited: true, module: "orders", AdminPermissions.AdminAccess, "orders.write"));
+
+        Action validate = () => AdminEndpointValidator.Validate(endpoints, "/api/admin", [AdminPermissions.AdminAccess, "orders.write"]);
+
+        validate.Should().NotThrow();
+    }
+
     private static SettingDefinition IntSetting(string key = "orders.list.page-size", object? defaultValue = null, long? min = null, long? max = null, string? permission = null) =>
         new(key, "Page size", SettingType.Integer, defaultValue ?? 20L, Min: min, Max: max, Permission: permission);
 
@@ -349,12 +400,20 @@ public sealed class ModuleSystemTests
         await unknown.Should().ThrowAsync<KeyNotFoundException>();
     }
 
-    private static RouteEndpoint Endpoint(string pattern, string method, bool admin, string? module = null, params string[] permissions)
+    private static RouteEndpoint Endpoint(string pattern, string method, bool admin, string? module = null, params string[] permissions) =>
+        Endpoint(pattern, method, admin, audited: true, module, permissions);
+
+    private static RouteEndpoint Endpoint(string pattern, string method, bool admin, bool audited, string? module = null, params string[] permissions)
     {
         var metadata = new List<object> { new HttpMethodMetadata([method]) };
         if (admin)
         {
             metadata.Add(AdminEndpointMetadata.Instance);
+        }
+
+        if (audited)
+        {
+            metadata.Add(new AdminAuditAction("test.write"));
         }
 
         if (module is not null)
