@@ -52,6 +52,7 @@ public static class AdminServiceCollectionExtensions
 
         services.TryAddSingleton<IAdminAuditLog, NoOpAdminAuditLog>(); // the Audit module registers the database-backed one first
         services.AddScoped<IAdminAuditContext, AdminAuditContext>();
+        services.TryAddSingleton<Atya.Admin.Email.IAdminEmailSender, Atya.Admin.Email.NoOpAdminEmailSender>(); // the Email module registers the real one first
         services.TryAddSingleton<IAdminSettings, DefaultAdminSettings>(); // the Settings module registers the database-backed one first
 
         services.AddOptions<AdminOptions>().BindConfiguration(AdminOptions.SectionName);

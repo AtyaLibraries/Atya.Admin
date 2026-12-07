@@ -16,6 +16,10 @@ public interface IAdminContributions
     /// <summary>Declares a setting administrators can change on the Settings page.</summary>
     /// <param name="definition">The setting. Its key must start with the module id, for example <c>orders.checkout.max-items</c>. Never declare secrets.</param>
     void Setting(SettingDefinition definition);
+
+    /// <summary>Declares an email template the module sends through <see cref="Atya.Admin.Email.IAdminEmailSender"/>.</summary>
+    /// <param name="definition">The template. Its key must start with the module id, for example <c>orders.shipped</c>.</param>
+    void EmailTemplate(Atya.Admin.Email.EmailTemplateDefinition definition);
 }
 
 /// <summary>
@@ -55,7 +59,8 @@ internal sealed class AdminContributions(
     string moduleId,
     List<ModuleNavigationItem> navigation,
     List<ModulePermission> permissions,
-    List<AdminSettingInfo> settings) : IAdminContributions
+    List<AdminSettingInfo> settings,
+    List<Atya.Admin.Email.AdminEmailTemplateInfo> emailTemplates) : IAdminContributions
 {
     public void Navigation(NavigationItem item)
     {
@@ -73,5 +78,11 @@ internal sealed class AdminContributions(
     {
         ArgumentNullException.ThrowIfNull(definition);
         settings.Add(new AdminSettingInfo(moduleId, definition));
+    }
+
+    public void EmailTemplate(Atya.Admin.Email.EmailTemplateDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        emailTemplates.Add(new Atya.Admin.Email.AdminEmailTemplateInfo(moduleId, definition));
     }
 }

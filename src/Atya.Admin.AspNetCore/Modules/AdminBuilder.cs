@@ -41,13 +41,14 @@ public sealed class AdminBuilder
         var navigation = new List<ModuleNavigationItem>();
         var permissions = AdminPermissions.Platform.Select(p => new ModulePermission(AdminModuleGraph.PlatformId, p)).ToList();
         var settings = new List<AdminSettingInfo>();
+        var emailTemplates = Atya.Admin.Email.AdminEmailTemplates.Platform.Select(t => new Atya.Admin.Email.AdminEmailTemplateInfo(null, t)).ToList();
         var infos = new List<AdminModuleInfo>(ordered.Count);
 
         foreach (IAdminModule module in ordered)
         {
             AdminModuleDescriptor descriptor = module.Descriptor;
             module.ConfigureServices(Services);
-            module.Contribute(new AdminContributions(descriptor.Id, navigation, permissions, settings));
+            module.Contribute(new AdminContributions(descriptor.Id, navigation, permissions, settings, emailTemplates));
             infos.Add(new AdminModuleInfo(
                 descriptor.Id,
                 descriptor.DisplayName,
@@ -60,6 +61,6 @@ public sealed class AdminBuilder
         AdminModuleGraph.ValidateNavigationPermissions(sortedNavigation, declared);
         AdminModuleGraph.ValidateSettings(settings, declared);
 
-        return new AdminManifest(ordered, infos, sortedNavigation, declared, settings);
+        return new AdminManifest(ordered, infos, sortedNavigation, declared, settings, emailTemplates);
     }
 }

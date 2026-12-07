@@ -21,6 +21,9 @@ public interface IAdminManifest
 
     /// <summary>Gets every declared setting with its module, in module order and declaration order.</summary>
     IReadOnlyList<AdminSettingInfo> Settings { get; }
+
+    /// <summary>Gets every declared email template (platform first, then modules in order).</summary>
+    IReadOnlyList<Atya.Admin.Email.AdminEmailTemplateInfo> EmailTemplates { get; }
 }
 
 /// <summary>
@@ -37,7 +40,8 @@ internal sealed class AdminManifest(
     IReadOnlyList<AdminModuleInfo> moduleInfos,
     IReadOnlyList<NavigationItem> navigation,
     IReadOnlyList<PermissionDefinition> permissions,
-    IReadOnlyList<AdminSettingInfo> settings) : IAdminManifest
+    IReadOnlyList<AdminSettingInfo> settings,
+    IReadOnlyList<Atya.Admin.Email.AdminEmailTemplateInfo>? emailTemplates = null) : IAdminManifest
 {
     public string PlatformVersion { get; } = VersionOf(typeof(AdminManifest).Assembly);
 
@@ -48,6 +52,8 @@ internal sealed class AdminManifest(
     public IReadOnlyList<PermissionDefinition> Permissions => permissions;
 
     public IReadOnlyList<AdminSettingInfo> Settings => settings;
+
+    public IReadOnlyList<Atya.Admin.Email.AdminEmailTemplateInfo> EmailTemplates { get; } = emailTemplates ?? [];
 
     /// <summary>Module instances in dependency order, for endpoint mapping.</summary>
     internal IReadOnlyList<IAdminModule> ModuleInstances => modules;
