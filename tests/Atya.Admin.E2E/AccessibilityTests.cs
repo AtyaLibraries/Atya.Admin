@@ -1,0 +1,96 @@
+using Deque.AxeCore.Commons;
+using Deque.AxeCore.Playwright;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace Atya.Admin.E2E;
+
+/// <summary>axe on every page: no serious or critical violations; lesser ones are written to the test output.</summary>
+public sealed class AccessibilityTests(E2EFixture fixture) : BrowserTest(fixture)
+{
+    [Fact]
+    public async Task Login_page() => await AuditAnonymousAsync("/login", Heading("Sign in"));
+
+    [Fact]
+    public async Task Home_page() => await AuditAsync("/", Heading("Home"));
+
+    [Fact]
+    public async Task System_page() => await AuditAsync("/system", Heading("System"));
+
+    [Fact]
+    public async Task Users_list() => await AuditAsync("/users", Heading("Users"), Page.GetByRole(AriaRole.Table, new() { Name = "Users" }));
+
+    [Fact]
+    public async Task User_page()
+    {
+        await SignInAsync();
+        await OpenFromNavigationAsync("Users");
+        await Page.GetByRole(AriaRole.Link, new() { Name = E2EFixture.AdminEmail }).First.ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Region, new() { Name = "Effective permissions" })).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Region, new() { Name = "Account internals" }).GetByLabel("Failed sign-in attempts")).ToBeVisibleAsync();
+        await RunAxeAsync();
+    }
+
+    [Fact]
+    public async Task Roles_list() => await AuditAsync("/roles", Heading("Roles"), Page.GetByRole(AriaRole.Table, new() { Name = "Roles" }));
+
+    [Fact]
+    public async Task Role_page()
+    {
+        await SignInAsync();
+        await OpenFromNavigationAsync("Roles");
+        await Page.GetByRole(AriaRole.Link, new() { Name = "super-admin" }).First.ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Region, new() { Name = "Members" })).ToBeVisibleAsync();
+        await RunAxeAsync();
+    }
+
+    [Fact]
+    public async Task New_role_page() => await AuditAsync("/roles/new", Heading("New role"), Page.GetByRole(AriaRole.Checkbox, new() { Name = "View users", Exact = true }));
+
+    [Fact]
+    public async Task Settings_page() => await AuditAsync("/settings", Heading("Settings"), Page.GetByRole(AriaRole.Spinbutton, new() { Name = "Default page size" }));
+
+    [Fact]
+    public async Task Audit_log() => await AuditAsync("/audit", Heading("Audit log"), Page.GetByRole(AriaRole.Table, new() { Name = "Audit log" }));
+
+    [Fact]
+    public async Task My_account() => await AuditAsync("/account", Heading("My account"), Page.GetByRole(AriaRole.Region, new() { Name = "Sessions" }));
+
+    private async Task AuditAnonymousAsync(string path, ILocator ready)
+    {
+        await GoToAsync(path);
+        await Expect(ready).ToBeVisibleAsync();
+        await RunAxeAsync();
+    }
+
+    private async Task AuditAsync(string path, ILocator heading, ILocator? ready = null)
+    {
+        await SignInAsync();
+        await GoToAsync(path);
+        await Expect(heading).ToBeVisibleAsync();
+        if (ready is not null)
+        {
+            await Expect(ready).ToBeVisibleAsync();
+        }
+
+        await RunAxeAsync();
+    }
+
+    private async Task RunAxeAsync()
+    {
+        await Page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        AxeResult result = await Page.RunAxe();
+
+        var blocking = result.Violations.Where(v => v.Impact is "serious" or "critical").ToList();
+        foreach (AxeResultItem violation in result.Violations.Where(v => v.Impact is not ("serious" or "critical")))
+        {
+            TestContext.Current.SendDiagnosticMessage($"[{Page.Url}] {violation.Impact}: {violation.Id}: {violation.Help} ({violation.Nodes.Length} node(s))");
+        }
+
+        string report = string.Join(
+            Environment.NewLine,
+            blocking.Select(v => $"{v.Impact}: {v.Id}: {v.Help}{Environment.NewLine}" +
+                string.Join(Environment.NewLine, v.Nodes.Select(n => "    " + string.Join(" ", n.Target) + Environment.NewLine + "      " + n.Html))));
+        blocking.Should().BeEmpty("axe found serious or critical violations on {0}:{1}{2}", Page.Url, Environment.NewLine, report);
+    }
+}
