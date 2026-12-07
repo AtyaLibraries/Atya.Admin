@@ -112,7 +112,7 @@ internal static class AccountEndpoints
         }
 
         audit.Note("Password changed by the user"); // never the passwords themselves
-        await signIn.RefreshSignInAsync(user).ConfigureAwait(false); // keep this session
+        await AdminSession.RefreshAsync(signIn, user, principal).ConfigureAwait(false); // keep this session
         return TypedResults.NoContent();
     }
 
@@ -131,7 +131,7 @@ internal static class AccountEndpoints
         audit.Target("user", user.Id.ToString(), user.Email);
         audit.Note("Signed out all other sessions");
         await users.UpdateSecurityStampAsync(user).ConfigureAwait(false);
-        await signIn.RefreshSignInAsync(user).ConfigureAwait(false);
+        await AdminSession.RefreshAsync(signIn, user, principal).ConfigureAwait(false);
         return TypedResults.NoContent();
     }
 

@@ -13,7 +13,9 @@ export function LoginPage() {
   const { session, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from ?? "/";
+  const state = location.state as { from?: string; ended?: boolean } | null;
+  const from = state?.from ?? "/";
+  const sessionEnded = state?.ended === true;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -61,6 +63,7 @@ export function LoginPage() {
           <Spinner label="Checking your session" />
         ) : (
           <form className="ar-login__form" onSubmit={submit} noValidate>
+            {sessionEnded && !error && <Alert tone="info">Your session has ended. Sign in again.</Alert>}
             {error && <Alert tone="error">{error}</Alert>}
             <TextField
               label="Email"

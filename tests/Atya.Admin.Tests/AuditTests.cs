@@ -331,12 +331,12 @@ public sealed partial class AuditTests(PostgresFixture postgres)
         await anonymous.PostAsJsonAsync(Login, new LoginRequest(AdminEmail, wrong), Ct);
         (await anonymous.PostAsJsonAsync(Login, new LoginRequest(AdminEmail, Password), Ct)).EnsureSuccessStatusCode();
 
-        HttpResponseMessage create = await anonymous.PostAsJsonAsync(new Uri("/api/admin/users", UriKind.Relative), new CreateUserRequest("secret@example.test", "Secret", created), Ct);
+        HttpResponseMessage create = await anonymous.PostAsJsonAsync(new Uri("/api/admin/users", UriKind.Relative), new CreateUserRequest("holder@example.test", "Holder", created), Ct);
         create.StatusCode.Should().Be(HttpStatusCode.Created);
         Guid id = (await create.Content.ReadFromJsonAsync<UserResponse>(Ct))!.Id;
         (await anonymous.PostAsJsonAsync(new Uri($"/api/admin/users/{id}/reset-password", UriKind.Relative), new ResetPasswordRequest(reset), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        using HttpClient own = await SignInAsync(factory, "secret@example.test", reset);
+        using HttpClient own = await SignInAsync(factory, "holder@example.test", reset);
         await own.PostAsJsonAsync(new Uri("/api/admin/account/change-password", UriKind.Relative), new ChangePasswordRequest(changedFrom, changedTo), Ct); // wrong current password
         (await own.PostAsJsonAsync(new Uri("/api/admin/account/change-password", UriKind.Relative), new ChangePasswordRequest(reset, changedTo), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
@@ -417,7 +417,7 @@ public sealed partial class AuditTests(PostgresFixture postgres)
     {
         await using DemoHostFactory factory = await CreateHostAsync();
         using HttpClient admin = await SignInAsync(factory, AdminEmail);
-        Guid userId = (await (await admin.PostAsJsonAsync(new Uri("/api/admin/users", UriKind.Relative), new CreateUserRequest("member@example.test", "Member", "member-secret-pass-1"), Ct)).Content.ReadFromJsonAsync<UserResponse>(Ct))!.Id;
+        Guid userId = (await (await admin.PostAsJsonAsync(new Uri("/api/admin/users", UriKind.Relative), new CreateUserRequest("member@example.test", "Member", "rotating-pass-phrase-1"), Ct)).Content.ReadFromJsonAsync<UserResponse>(Ct))!.Id;
 
         HttpResponseMessage createRole = await admin.PostAsJsonAsync(new Uri("/api/admin/access/roles", UriKind.Relative), new CreateRoleRequest("Auditors", [UsersModule.ReadPermission]), Ct);
         createRole.StatusCode.Should().Be(HttpStatusCode.Created);

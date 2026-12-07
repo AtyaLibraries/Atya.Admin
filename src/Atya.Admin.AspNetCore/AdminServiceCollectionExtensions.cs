@@ -1,9 +1,11 @@
+using System.Security.Claims;
 using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
 using Atya.Admin.Modules;
 using Atya.Web.HealthChecks;
 using Atya.Web.HealthChecks.Extensions;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -57,6 +59,7 @@ public static class AdminServiceCollectionExtensions
         AddIdentity(services);
 
         services.AddProblemDetails();
+        AdminSecurity.AddSecurity(services);
         services.AddHostedService<AdminStartupService>();
         services.AddAtyaWebHealthChecks(healthChecks => healthChecks
             .AddCheck("self", () => HealthCheckResult.Healthy(), tags: [AtyaHealthCheckTags.Live])
@@ -109,12 +112,39 @@ public static class AdminServiceCollectionExtensions
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddRoles<AdminRole>()
+            .AddPasswordValidator<AdminPasswordValidator>()
             .AddEntityFrameworkStores<AdminIdentityDbContext>()
             .AddSignInManager()
             .AddDefaultTokenProviders();
 
         // Disabling a user or resetting a password changes the security stamp; check it often so other sessions end quickly.
-        services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(1));
+        services.Configure<SecurityStampValidatorOptions>(options =>
+        {
+            options.ValidationInterval = TimeSpan.FromMinutes(1);
+
+            // The refreshed principal is built from the database; carry the sign-in time over so the absolute lifetime keeps counting.
+            options.OnRefreshingPrincipal = context =>
+            {
+                ClaimsIdentity? identity = context.NewPrincipal?.Identities.FirstOrDefault();
+                foreach (Claim claim in AdminSession.KeptClaims(context.CurrentPrincipal))
+                {
+                    if (identity is not null && !identity.HasClaim(c => c.Type == claim.Type))
+                    {
+                        identity.AddClaim(claim);
+                    }
+                }
+
+                return Task.CompletedTask;
+            };
+        });
+
+        // Cookie expiry (and the sign-in time stored in it) follows the host's TimeProvider, so tests can move time.
+        services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
+            .Configure<TimeProvider, IOptions<AdminOptions>>((options, time, admin) =>
+            {
+                options.TimeProvider = time;
+                options.ExpireTimeSpan = TimeSpan.FromMinutes(Math.Max(1, admin.Value.Security.IdleTimeoutMinutes));
+            });
 
         services.ConfigureApplicationCookie(options =>
         {
@@ -122,7 +152,6 @@ public static class AdminServiceCollectionExtensions
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Strict;
             options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-            options.ExpireTimeSpan = TimeSpan.FromHours(8);
             options.SlidingExpiration = true;
 
             // The admin UI is a SPA: answer with status codes instead of redirecting to a login page.
@@ -130,11 +159,32 @@ public static class AdminServiceCollectionExtensions
             // without it, disabling a user or resetting a password would not end existing sessions.
             options.Events = new CookieAuthenticationEvents
             {
-                OnValidatePrincipal = SecurityStampValidator.ValidatePrincipalAsync,
+                OnValidatePrincipal = ValidateSessionAsync,
                 OnRedirectToLogin = context => SetStatus(context.Response, StatusCodes.Status401Unauthorized),
                 OnRedirectToAccessDenied = context => SetStatus(context.Response, StatusCodes.Status403Forbidden),
             };
         });
+    }
+
+    /// <summary>The security stamp check, then the absolute session lifetime.</summary>
+    private static async Task ValidateSessionAsync(CookieValidatePrincipalContext context)
+    {
+        await SecurityStampValidator.ValidatePrincipalAsync(context).ConfigureAwait(false);
+        if (context.Principal is null)
+        {
+            return; // the stamp check already rejected the session
+        }
+
+        IServiceProvider services = context.HttpContext.RequestServices;
+        TimeSpan lifetime = TimeSpan.FromHours(Math.Max(1, services.GetRequiredService<IOptions<AdminOptions>>().Value.Security.AbsoluteSessionHours));
+        bool expired = !AdminSession.TryGetSignedInAt(context.Principal, out DateTimeOffset signedInAt)
+            || services.GetRequiredService<TimeProvider>().GetUtcNow() - signedInAt >= lifetime;
+
+        if (expired)
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme).ConfigureAwait(false);
+        }
     }
 
     private static Task SetStatus(HttpResponse response, int statusCode)

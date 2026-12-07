@@ -167,6 +167,29 @@ services.AddSingleton<IAdminModuleDatabase, OrdersModuleDatabase>(); // Schema =
 
 Use `AdminDatabase.ConfigureDesignTime(options, "orders")` in the `IDesignTimeDbContextFactory` so `dotnet ef` works without a database. See `src/Atya.Admin.Settings` for a complete example.
 
+## Security
+
+`AddAtyaAdmin` also wires the security pipeline (a startup filter puts it first), so a host only calls `MapAtyaAdmin()`.
+
+- **Headers.** Responses under `/admin` and `/api/admin` carry a strict `Content-Security-Policy` (same-origin scripts, styles, fonts and connections; no framing; `data:` images only), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a `Permissions-Policy` that turns off camera, microphone, geolocation and payment, and `Cross-Origin-Opener-Policy: same-origin`. API responses also send `Cache-Control: no-store`. The built UI has no inline scripts, styles or `data:` fonts, so the policy needs no exceptions.
+- **CSRF.** The session cookie (`.AtyaAdmin.Session`) is `HttpOnly` and `SameSite=Strict`, and every state-changing API request must send `X-Atya-Admin: 1`. Browsers cannot add that header to a cross-site form post, so a forged request is refused with 400. A test calls every state-changing endpoint without the header to keep it that way.
+- **Sign-in rate limit.** `POST /api/admin/auth/login` allows 10 attempts per minute per client IP; more get `429` with a `Retry-After` header. It works together with the per-account lockout (5 failures, 15 minutes). Behind a reverse proxy, configure forwarded headers (`UseForwardedHeaders`) so the limit sees the real client IP, not the proxy's.
+- **Session timeouts.** A session ends after 30 idle minutes (sliding) and 12 hours after signing in, whatever the activity. "Keep me signed in" does not extend the 12 hours. When the server ends a session, the UI returns to the sign-in page with "Your session has ended. Sign in again."
+- **Password rules.** At least 12 characters (no forced character classes). Passwords on the list of the 1,000 most common passwords (case-insensitive) are refused, and so are passwords containing the user's display name or the part of the email before the `@` (4 or more characters). The list is the top 1,000 of SecLists `Passwords/Common-Credentials/10k-most-common.txt` (<https://github.com/danielmiessler/SecLists>, MIT licence, Copyright (c) 2018 Daniel Miessler), embedded as `Identity/common-passwords.txt`.
+- **HTTPS and HSTS** are the host's job: use `UseHttpsRedirection()` and `UseHsts()` (or terminate TLS at the proxy). The cookie is `Secure` when the request is HTTPS.
+
+```json
+{
+  "Admin": {
+    "Security": {
+      "IdleTimeoutMinutes": 30,
+      "AbsoluteSessionHours": 12,
+      "LoginRateLimit": { "PermitLimit": 10, "WindowSeconds": 60 }
+    }
+  }
+}
+```
+
 ## Design tokens
 
 `frontend/admin/src/styles/tokens.css` is generated from the Arcline design system. Change tokens there, then run `npm run sync-tokens` in `frontend/admin`.

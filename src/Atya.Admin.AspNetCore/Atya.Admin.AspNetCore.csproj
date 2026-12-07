@@ -18,6 +18,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The 1,000 most common passwords (SecLists, MIT); see AdminPasswordValidator. -->
+    <EmbeddedResource Include="Identity\common-passwords.txt" LogicalName="common-passwords.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Atya.Admin.Tests" />
   </ItemGroup>
 

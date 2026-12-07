@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, ApiError } from "../api/client";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, ApiError, onUnauthorized } from "../api/client";
 
 export interface CurrentUser {
   id: string;
@@ -15,7 +15,8 @@ export const ADMIN_ACCESS = "admin.access";
 type SessionState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "anonymous" }
+  /** `ended` is true when a signed-in session was ended by the server (timeout, password change, disabled account). */
+  | { status: "anonymous"; ended?: boolean }
   | { status: "authenticated"; user: CurrentUser };
 
 interface AuthContextValue {
@@ -31,6 +32,20 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState>({ status: "loading" });
+
+  const statusRef = useRef(session.status);
+  statusRef.current = session.status;
+
+  // A 401 while the app thinks it is signed in means the session ended: show the login page once, with a message.
+  useEffect(() => {
+    onUnauthorized(() => {
+      if (statusRef.current === "authenticated") {
+        statusRef.current = "anonymous";
+        setSession({ status: "anonymous", ended: true });
+      }
+    });
+    return () => onUnauthorized(null);
+  }, []);
 
   const reload = useCallback(() => {
     setSession({ status: "loading" });

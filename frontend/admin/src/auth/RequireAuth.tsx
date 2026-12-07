@@ -30,7 +30,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
         </div>
       );
     case "anonymous":
-      return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+      return <Navigate to="/login" replace state={{ from: location.pathname, ended: session.ended === true }} />;
     case "authenticated":
       return session.user.permissions.includes(ADMIN_ACCESS) ? children : <NoAdminAccess />;
   }

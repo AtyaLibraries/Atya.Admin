@@ -13,6 +13,36 @@ public sealed class AdminOptions
 
     /// <summary>Gets the first-administrator settings.</summary>
     public AdminBootstrapOptions Bootstrap { get; } = new();
+
+    /// <summary>Gets the security settings: session timeouts and the sign-in rate limit.</summary>
+    public AdminSecurityOptions Security { get; } = new();
+}
+
+/// <summary>
+/// Security settings, bound from <c>Admin:Security</c>.
+/// </summary>
+public sealed class AdminSecurityOptions
+{
+    /// <summary>Gets or sets how long a session may stay idle before it ends (sliding). Default 30 minutes.</summary>
+    public int IdleTimeoutMinutes { get; set; } = 30;
+
+    /// <summary>Gets or sets how long after signing in a session ends regardless of activity. Default 12 hours.</summary>
+    public int AbsoluteSessionHours { get; set; } = 12;
+
+    /// <summary>Gets the sign-in rate limit.</summary>
+    public AdminLoginRateLimitOptions LoginRateLimit { get; } = new();
+}
+
+/// <summary>
+/// Fixed-window sign-in rate limit per client IP address, bound from <c>Admin:Security:LoginRateLimit</c>.
+/// </summary>
+public sealed class AdminLoginRateLimitOptions
+{
+    /// <summary>Gets or sets how many sign-in attempts one IP address may make per window. Default 10.</summary>
+    public int PermitLimit { get; set; } = 10;
+
+    /// <summary>Gets or sets the window length in seconds. Default 60.</summary>
+    public int WindowSeconds { get; set; } = 60;
 }
 
 /// <summary>
