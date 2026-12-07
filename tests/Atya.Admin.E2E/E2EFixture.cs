@@ -19,7 +19,7 @@ namespace Atya.Admin.E2E;
 public sealed class E2EFixture : IAsyncLifetime
 {
     public const string AdminEmail = "e2e-admin@example.com";
-    public const string AdminPassword = "E2E-admin-passw0rd!";
+    public const string AdminPassword = "violet-harbor-lantern-42"; // must not contain the email local part (password rules)
 
     private PostgreSqlContainer? container;
     private DemoHostServer? host;
