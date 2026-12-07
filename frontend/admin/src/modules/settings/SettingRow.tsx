@@ -134,7 +134,7 @@ export function SettingRow({ setting, onChanged, onReload, onHistory }: SettingR
   }
 
   return (
-    <div className="ar-setting">
+    <div className="ar-setting" role="group" aria-label={setting.displayName}>
       <div className="ar-field">
         <label className="ar-field__label" htmlFor={id}>
           {setting.displayName}

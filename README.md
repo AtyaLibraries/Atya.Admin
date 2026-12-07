@@ -19,6 +19,7 @@ A modular admin platform for new ASP.NET Core 10 applications: React admin UI (A
 | `samples/Atya.Admin.DemoHost` | Demo web app that uses the platform |
 | `scripts` | `pack-local.ps1`, `migrations-sql.ps1`, `fresh-app-proof.ps1` (PowerShell 7) |
 | `tests/Atya.Admin.Tests` | Integration tests (xUnit v3, real PostgreSQL via Testcontainers) |
+| `tests/Atya.Admin.E2E` | Browser tests (Playwright, headless chromium) and axe accessibility checks |
 
 ## Run locally
 
@@ -287,6 +288,24 @@ dotnet test -c Release
 ```
 
 PostgreSQL integration tests are skipped automatically when Docker is not running.
+
+### Browser tests
+
+`tests/Atya.Admin.E2E` drives the real admin UI with Playwright (headless chromium): sign-in, users, roles, settings, the audit log, the session-ended redirect, and an [axe](https://github.com/dequelabs/axe-core) accessibility check of every page (serious or critical violations fail the test; lesser ones are printed in the test output). It starts PostgreSQL with Testcontainers and the demo host on a real port, so it needs Docker.
+
+```powershell
+# 1. Build the UI once (the tests serve src/Atya.Admin.Ui/wwwroot and fail with a hint if it is missing)
+cd frontend/admin; npm ci; npm run build; cd ../..
+
+# 2. Build the tests and install chromium once (re-run after a Playwright version bump)
+dotnet build tests/Atya.Admin.E2E -c Release
+pwsh tests/Atya.Admin.E2E/bin/Release/net10.0/playwright.ps1 install chromium
+
+# 3. Run them
+dotnet test --project tests/Atya.Admin.E2E -c Release
+```
+
+The tests skip when Docker or chromium is not available. When a test fails, its Playwright trace (`npx playwright show-trace <file>.zip`) and a screenshot are written to `artifacts/e2e`. In CI they run in the `e2e` job; the `build-test` job runs only `tests/Atya.Admin.Tests`.
 
 ## Database migrations
 

@@ -45,8 +45,9 @@ jobs:
         run: dotnet build Atya.Admin.slnx -c Release --no-restore
 
       # Integration tests start PostgreSQL in Docker (available on ubuntu-latest).
+      # The browser tests (tests/Atya.Admin.E2E) run in the e2e job.
       - name: Test
-        run: dotnet test --solution Atya.Admin.slnx -c Release --no-build
+        run: dotnet test --project tests/Atya.Admin.Tests -c Release --no-build
 
       # Idempotent SQL per schema (identity, settings, audit) for production deployments.
       - name: Generate migration scripts
@@ -59,6 +60,49 @@ jobs:
           name: sql
           path: artifacts/sql
           if-no-files-found: error
+
+  # Browser tests: the demo host on a real port with PostgreSQL (Testcontainers), driven by headless chromium, plus axe checks.
+  e2e:
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/admin/package-lock.json
+
+      - name: Build admin UI
+        working-directory: frontend/admin
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build browser tests
+        run: dotnet build tests/Atya.Admin.E2E -c Release
+
+      - name: Install chromium
+        shell: pwsh
+        run: pwsh tests/Atya.Admin.E2E/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+
+      - name: Run browser tests
+        run: dotnet test --project tests/Atya.Admin.E2E -c Release --no-build
+
+      # Written by the tests only when one fails: a trace (open with `npx playwright show-trace`) and a screenshot each.
+      - name: Upload traces and screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failures
+          path: artifacts/e2e
+          if-no-files-found: ignore
 
   # Packs the packages, creates a brand-new app from the README quick start and smoke-tests it against PostgreSQL.
   fresh-app-proof:
