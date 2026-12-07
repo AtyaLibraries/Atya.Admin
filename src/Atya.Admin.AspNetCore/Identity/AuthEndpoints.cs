@@ -66,7 +66,7 @@ internal static class AuthEndpoints
             return Unauthorized(InvalidCredentials);
         }
 
-        SignInResult result = await signIn.PasswordSignInAsync(user, request.Password!, request.RememberMe, lockoutOnFailure: true)
+        SignInResult result = await signIn.CheckPasswordSignInAsync(user, request.Password!, lockoutOnFailure: true)
             .ConfigureAwait(false);
 
         if (result.IsLockedOut)
@@ -87,6 +87,12 @@ internal static class AuthEndpoints
         {
             return Unauthorized(InvalidCredentials);
         }
+
+        // The sign-in time goes into the cookie; the absolute session lifetime counts from it.
+        await signIn.SignInWithClaimsAsync(
+            user,
+            request.RememberMe,
+            [AdminSession.CreateSignedInAt(time), new Claim(ClaimTypes.AuthenticationMethod, "pwd")]).ConfigureAwait(false);
 
         audit.Actor(user.Id, user.Email);
         audit.Target("user", user.Id.ToString(), user.Email);

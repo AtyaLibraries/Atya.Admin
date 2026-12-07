@@ -18,5 +18,7 @@ export default defineConfig({
   build: {
     outDir: "../../src/Atya.Admin.Ui/wwwroot",
     emptyOutDir: true,
+    // The admin CSP only allows fonts and images from the same origin plus data: images; never inline fonts as data: URIs.
+    assetsInlineLimit: 0,
   },
 });

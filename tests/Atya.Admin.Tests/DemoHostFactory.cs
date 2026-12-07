@@ -26,6 +26,9 @@ internal sealed class DemoHostFactory(
             // Never pick up a developer's bootstrap admin from user secrets.
             ["Admin:Bootstrap:Email"] = null,
             ["Admin:Bootstrap:Password"] = null,
+
+            // Many tests sign in from the same (test) address; the rate limit has its own tests with a low limit.
+            ["Admin:Security:LoginRateLimit:PermitLimit"] = "100000",
         };
 
         foreach ((string key, string? value) in settings ?? new Dictionary<string, string?>())

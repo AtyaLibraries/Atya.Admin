@@ -20,6 +20,13 @@ export class ApiError extends Error {
 
 const API_PREFIX = "/api/admin";
 
+let unauthorizedHandler: (() => void) | null = null;
+
+/** Registers what happens when a call other than signing in comes back 401 (the session ended). */
+export function onUnauthorized(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
 /**
  * Calls the admin API with the session cookie.
  * State-changing requests carry the X-Atya-Admin header the server requires (CSRF protection).
@@ -47,6 +54,9 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   }
 
   if (!response.ok) {
+    if (response.status === 401 && path !== "/auth/login") {
+      unauthorizedHandler?.();
+    }
     const problem = await readProblem(response);
     throw new ApiError(response.status, problem);
   }
