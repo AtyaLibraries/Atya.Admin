@@ -1,6 +1,7 @@
 using Atya.Admin;
 using Atya.Admin.Access;
 using Atya.Admin.Audit;
+using Atya.Admin.Email;
 using Atya.Admin.Settings;
 using Atya.Admin.SystemInfo;
 using Atya.Admin.Users;
@@ -13,7 +14,8 @@ builder.Services.AddAtyaAdmin(admin => admin
     .AddModule<UsersModule>()
     .AddModule<AccessModule>()
     .AddModule<SettingsModule>()
-    .AddModule<AuditModule>());
+    .AddModule<AuditModule>()
+    .AddModule<EmailModule>());
 
 WebApplication app = builder.Build();
 

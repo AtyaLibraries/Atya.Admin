@@ -89,7 +89,8 @@ public sealed class AuditPipelineTests
             .AddModule<UsersModule>()
             .AddModule<AccessModule>()
             .AddModule<SettingsModule>()
-            .AddModule<AuditModule>());
+            .AddModule<AuditModule>()
+            .AddModule<Atya.Admin.Email.EmailModule>());
         using WebApplication app = builder.Build();
         app.MapAtyaAdmin();
         var endpoints = new CompositeEndpointDataSource(((IEndpointRouteBuilder)app).DataSources);
@@ -109,6 +110,7 @@ public sealed class AuditPipelineTests
             "users.account.update", "users.claims.add", "users.claims.replace", "users.claims.remove", "users.passkeys.remove",
             "access.roles.create", "access.roles.update", "access.roles.delete", "access.roles.duplicate", "access.users.roles.update",
             "settings.update", "settings.reset",
+            "email.test",
         ]);
         AuditEndpoints.ActionNames(endpoints).Should().Equal(actions.Order(StringComparer.Ordinal));
         app.Services.GetRequiredService<IAdminAuditLog>().Should().BeOfType<DatabaseAdminAuditLog>();

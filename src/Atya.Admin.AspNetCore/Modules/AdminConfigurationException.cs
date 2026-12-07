@@ -84,4 +84,7 @@ public static class AdminErrorIds
 
     /// <summary>A state-changing admin endpoint has no <c>.Audited(...)</c> action.</summary>
     public const string UnauditedEndpoint = "ADM0014";
+
+    /// <summary>An email template is invalid: bad key or prefix, duplicate key, or placeholders that do not match the declared ones.</summary>
+    public const string InvalidEmailTemplate = "ADM0015";
 }

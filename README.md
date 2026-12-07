@@ -14,6 +14,7 @@ A modular admin platform for new ASP.NET Core 10 applications: React admin UI (A
 | `src/Atya.Admin.Access` | Module `access`: roles, the permission matrix and assigning roles to users (`/api/admin/access`) |
 | `src/Atya.Admin.Settings` | Module `settings`: typed settings that modules declare, the Settings page, change history (`/api/admin/settings`). Owns the database schema `settings` |
 | `src/Atya.Admin.Audit` | Module `audit`: the append-only audit log of every admin write, the Audit log API (`/api/admin/audit`) and retention. Owns the database schema `audit` |
+| `src/Atya.Admin.Email` | Module `email`: sends admin emails over SMTP (MailKit) from a retrying background queue, keeps the delivery log, the Email page API (`/api/admin/email`) and retention. Owns the database schema `email` |
 | `src/Atya.Admin.Ui` | Ships the built admin UI as static web assets under `/admin` |
 | `frontend/admin` | Admin UI source: React + TypeScript + Vite, Arcline tokens |
 | `samples/Atya.Admin.DemoHost` | Demo web app that uses the platform |
@@ -70,6 +71,7 @@ dotnet add package Atya.Admin.Users
 dotnet add package Atya.Admin.Access
 dotnet add package Atya.Admin.Settings
 dotnet add package Atya.Admin.Audit
+dotnet add package Atya.Admin.Email
 dotnet add package Atya.Admin.SystemInfo
 ```
 
@@ -80,6 +82,7 @@ Replace `Program.cs`:
 using Atya.Admin;
 using Atya.Admin.Access;
 using Atya.Admin.Audit;
+using Atya.Admin.Email;
 using Atya.Admin.Settings;
 using Atya.Admin.SystemInfo;
 using Atya.Admin.Users;
@@ -91,7 +94,8 @@ builder.Services.AddAtyaAdmin(admin => admin
     .AddModule<UsersModule>()
     .AddModule<AccessModule>()
     .AddModule<SettingsModule>()
-    .AddModule<AuditModule>());
+    .AddModule<AuditModule>()
+    .AddModule<EmailModule>());
 
 WebApplication app = builder.Build();
 
@@ -113,13 +117,13 @@ dotnet user-secrets set "Admin:Bootstrap:Email" "admin@example.com"
 dotnet user-secrets set "Admin:Bootstrap:Password" "<at least 12 characters>"
 ```
 
-First run: `dotnet run`, then open `/admin/` and sign in with the bootstrap admin. In Development the migrations create the `identity`, `settings` and `audit` schemas; the first administrator is created because the user table is empty. See [Production](#production) for everything outside Development.
+First run: `dotnet run`, then open `/admin/` and sign in with the bootstrap admin. In Development the migrations create the `identity`, `settings`, `audit` and `email` schemas; the first administrator is created because the user table is empty. See [Production](#production) for everything outside Development.
 
 `scripts/fresh-app-proof.ps1` runs exactly this snippet in a brand-new app on every CI build, so it cannot drift.
 
 ### Packages
 
-Seven packages: `Atya.Admin.AspNetCore` (core), `.Ui` (the built admin UI as static web assets under `/admin`), `.Users`, `.Access`, `.Settings`, `.Audit`, `.SystemInfo`. Build them into a local feed with:
+Eight packages: `Atya.Admin.AspNetCore` (core), `.Ui` (the built admin UI as static web assets under `/admin`), `.Users`, `.Access`, `.Settings`, `.Audit`, `.Email`, `.SystemInfo`. Build them into a local feed with:
 
 ```powershell
 pwsh scripts/pack-local.ps1            # version 0.0.0-local.<timestamp>
@@ -130,7 +134,7 @@ Packages land in `artifacts/packages`; add that folder as a NuGet source (`dotne
 
 ## Production
 
-- **Migrations stay off** outside Development unless `Admin:Database:ApplyMigrationsOnStartup=true`. Generate idempotent SQL scripts with `pwsh scripts/migrations-sql.ps1` (writes `artifacts/sql/identity.sql`, `settings.sql`, `audit.sql`; CI uploads them as a build artifact) and apply them with your usual tooling (for example `psql -f`), identity first. Enabling the flag is fine for a one-off start.
+- **Migrations stay off** outside Development unless `Admin:Database:ApplyMigrationsOnStartup=true`. Generate idempotent SQL scripts with `pwsh scripts/migrations-sql.ps1` (writes `artifacts/sql/identity.sql`, `settings.sql`, `audit.sql`, `email.sql`; CI uploads them as a build artifact) and apply them with your usual tooling (for example `psql -f`), identity first. Enabling the flag is fine for a one-off start.
 - **Pending migrations are detected.** At startup, when migrations are off, the app logs a Warning naming the schemas with unapplied migrations and `/health/ready` reports Unhealthy with `Pending migrations: identity, audit`. `/health/live` stays healthy. Restart after applying the scripts.
 - **Bootstrap admin.** Provide `Admin:Bootstrap:Email` and `Admin:Bootstrap:Password` (environment variables `Admin__Bootstrap__Email`, `Admin__Bootstrap__Password`, or a secret store) for the first start only. The admin is created only when the user table is empty. **Remove the bootstrap password from configuration afterwards.**
 - **Run behind HTTPS.** Terminate TLS in front of the app (or use `UseHttpsRedirection` / `UseHsts` in your host); the sign-in cookie must not travel over plain HTTP.
@@ -183,6 +187,7 @@ Startup fails with a coded error when the module set is wrong:
 | ADM0012 | A setting is declared twice |
 | ADM0013 | A setting definition is invalid (bad default, Choice without options, Min above Max, undeclared permission) |
 | ADM0014 | A state-changing admin endpoint (anything but GET/HEAD/OPTIONS) has no `.Audited(...)` action |
+| ADM0015 | An email template is invalid: malformed key or one that does not start with its module id (`admin.` for the platform), key declared twice, a `{{placeholder}}` used but not declared, or declared but never used |
 
 ## Permissions
 
@@ -237,9 +242,72 @@ audit.Note("Cancelled at the customer's request");
 - Without the Audit module `IAdminAuditLog` discards entries. Register `AuditModule` (permission `audit.read`) to keep them in `audit.audit_entries`. The log is append-only: there is no API to change or delete entries.
 - **Retention:** the setting `audit.retention.days` (default 365, 7-3650) controls how long entries are kept; a hosted service deletes older entries once a day, the first time shortly after startup.
 
+## Email
+
+Register `EmailModule` (after `SettingsModule` and `AuditModule`) to send email. Without it `IAdminEmailSender` is a no-op that logs a warning, so features that send email (invitations, password reset) still work in code but deliver nothing. The module owns the PostgreSQL schema `email` (table `deliveries`) and adds the **Email** page (permissions `email.read` and, for test emails, the dangerous `email.write`).
+
+### Configuration
+
+The SMTP connection is configuration, never a setting (settings are stored unencrypted and shown to administrators). Keep it in user secrets, environment variables or a vault:
+
+```powershell
+dotnet user-secrets set "Admin:Email:Smtp:Host" "smtp.example.com"
+dotnet user-secrets set "Admin:Email:Smtp:Port" "587"
+dotnet user-secrets set "Admin:Email:Smtp:UserName" "<user>"
+dotnet user-secrets set "Admin:Email:Smtp:Password" "<password>"
+```
+
+| Key | Meaning |
+|---|---|
+| `Admin:Email:Smtp:Host` | SMTP server. **Without a host email is not configured**: nothing is sent and every email is logged as `skipped` |
+| `Admin:Email:Smtp:Port` | Default `587` |
+| `Admin:Email:Smtp:Security` | `StartTls` (default), `SslOnConnect` or `None` (only for a trusted relay or a test server) |
+| `Admin:Email:Smtp:UserName` / `Password` | Optional; without a user name the client does not authenticate |
+
+Transport: [MailKit](https://github.com/jstedfast/MailKit) (MIT). The Email page shows the host, never the credentials.
+
+### Settings
+
+Declared by the module, edited on the Settings page:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `email.sender.address` | `no-reply@localhost` | From address (required) |
+| `email.sender.name` | `Atya Admin` | From name |
+| `email.branding.product-name` | `Atya Admin` | `{{productName}}` in every template |
+| `email.delivery.enabled` | on | Off: emails are logged as `skipped` and not sent |
+| `email.log.retention-days` | 30 (1-3650) | The delivery log is cleaned once a day |
+| `email.alerts.new-sign-in`, `email.alerts.passkeys` | on | Switches for the platform's security alert emails (password, two-factor and account-disabled alerts are always on) |
+
+### Templates
+
+A module declares its emails in `Contribute` and sends them by key. Placeholders are `{{name}}`; values are HTML-encoded in the HTML body and used as they are in the subject and the plain text. Every template also gets `{{productName}}` and `{{recipientName}}` without declaring them. A template whose placeholders do not match fails startup (ADM0015).
+
+```csharp
+// in Contribute()
+contributions.EmailTemplate(new EmailTemplateDefinition(
+    "orders.shipped", "Order shipped", "Your order {{number}} has shipped",
+    Html: "<p>Hi {{recipientName}}, order {{number}} is on its way. <a href=\"{{link}}\">Track it</a></p>",
+    Text: "Hi {{recipientName}}, order {{number}} is on its way: {{link}}",
+    Placeholders: ["number", "link"]));
+
+// anywhere: inject IAdminEmailSender (singleton)
+await email.SendAsync(new AdminEmail("orders.shipped", customer.Email, customer.Name,
+    new Dictionary<string, string> { ["number"] = order.Number, ["link"] = trackingUrl }), cancellationToken);
+```
+
+- `SendAsync` checks the template and the values (an unknown template or a missing value throws `ArgumentException` naming the template and placeholder, never a value), writes a delivery row and queues the message. It never waits for SMTP and never throws for delivery problems. A background worker renders and sends: up to 3 attempts (waiting 1 s, then 5 s), then the row is `sent` or `failed`.
+- `IAdminEmailSender.IsEnabled` is true when an SMTP host is configured. The `email.delivery.enabled` setting is separate (the Email page's status card shows both).
+- **One-time links and codes** live only in `AdminEmail.Values` (in memory) and the delivered message. They are never logged, audited, stored in the delivery log or returned by an API; the error text kept in the log has every value removed.
+- The queue is in memory. A restart loses queued messages: rows still `queued` at startup become `failed` with "Interrupted by a restart.". Single instance, like Settings.
+
+### Delivery log
+
+`GET /api/admin/email/deliveries` (permission `email.read`; `page`, `pageSize` up to 200, `status`, `template`, `search` on the address) lists newest first: id, template, address, `queued` / `sent` / `failed` / `skipped`, attempts, last error and times. `GET /status` and `GET /templates` feed the Email page. `POST /test` (`email.write`, audited as `email.test`) sends a test email to an address and answers `202` with the delivery id. Message content is never stored.
+
 ## Module databases
 
-Every module that stores data owns one PostgreSQL schema (the Settings module owns `settings`, the Audit module owns `audit`, the platform owns `identity`). A module registers an `IAdminModuleDatabase`; startup applies it after the identity migration whenever migrations run. Its DbContext shares the platform connection and keeps its history in its own schema:
+Every module that stores data owns one PostgreSQL schema (the Settings module owns `settings`, the Audit module owns `audit`, the Email module owns `email`, the platform owns `identity`). A module registers an `IAdminModuleDatabase`; startup applies it after the identity migration whenever migrations run. Its DbContext shares the platform connection and keeps its history in its own schema:
 
 ```csharp
 services.AddDbContext<OrdersDbContext>((provider, options) => AdminDatabase.Configure(options, provider, "orders"));

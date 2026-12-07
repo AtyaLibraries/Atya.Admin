@@ -30,7 +30,7 @@ public sealed class PendingMigrationsTests(PostgresFixture postgres)
         HealthCheckService health = factory.Services.GetRequiredService<HealthCheckService>();
         HealthReport report = await health.CheckHealthAsync(r => r.Name == "migrations", Ct);
         report.Entries["migrations"].Status.Should().Be(HealthStatus.Unhealthy);
-        report.Entries["migrations"].Description.Should().Be("Pending migrations: identity, settings, audit");
+        report.Entries["migrations"].Description.Should().Be("Pending migrations: identity, settings, audit, email");
     }
 
     [Fact]
