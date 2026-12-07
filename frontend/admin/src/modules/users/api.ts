@@ -125,3 +125,13 @@ export const addUserClaim = (id: string, body: UserClaimInput) => api<UserClaim>
 export const replaceUserClaim = (id: string, body: UserClaimInput & { currentType: string; currentValue: string }) =>
   api<UserClaim>(`${userPath(id)}/claims`, { method: "PUT", body });
 export const removeUserClaim = (id: string, body: UserClaimInput) => api<void>(`${userPath(id)}/claims/remove`, { method: "POST", body });
+
+export interface UserPasskey {
+  id: string;
+  name: string;
+  /** ISO 8601 */
+  createdAt: string;
+}
+
+export const listUserPasskeys = (id: string) => api<UserPasskey[]>(`${userPath(id)}/passkeys`);
+export const removeUserPasskey = (id: string, passkeyId: string) => api<void>(`${userPath(id)}/passkeys/${encodeURIComponent(passkeyId)}`, { method: "DELETE" });
