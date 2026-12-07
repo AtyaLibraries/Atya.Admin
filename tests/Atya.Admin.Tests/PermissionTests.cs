@@ -47,7 +47,7 @@ public sealed partial class PermissionTests(PostgresFixture postgres)
             .OfType<RouteEndpoint>()
             .Where(e => e.Metadata.GetMetadata<AdminModuleEndpointMetadata>() is not null)
             .SelectMany(e => (e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["GET"])
-                .Select(m => (m, RouteParameter().Replace(e.RoutePattern.RawText!, Guid.Empty.ToString()))))
+                .Select(m => (m, RouteParameter().Replace(e.RoutePattern.RawText!, SampleValue))))
             .ToList();
 
         moduleEndpoints.Should().NotBeEmpty();
@@ -125,6 +125,12 @@ public sealed partial class PermissionTests(PostgresFixture postgres)
 
     [GeneratedRegex(@"\{[^}]*\}")]
     private static partial Regex RouteParameter();
+
+    // A value that satisfies the parameter's route constraint, so the request reaches authorization instead of a 404.
+    private static string SampleValue(Match parameter) =>
+        parameter.Value.Contains(":long", StringComparison.Ordinal) || parameter.Value.Contains(":int", StringComparison.Ordinal)
+            ? "1"
+            : Guid.Empty.ToString();
 
     private async Task<DemoHostFactory> CreateHostAsync() => CreateHost(await postgres.CreateDatabaseAsync());
 
