@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
 using Atya.Admin.Modules;
@@ -82,20 +83,20 @@ public sealed class UsersModule : IAdminModule
         ArgumentNullException.ThrowIfNull(group);
         group.MapGet("/", ListAsync).RequirePermission(ReadPermission);
         group.MapGet("/{id:guid}", GetAsync).RequirePermission(ReadPermission);
-        group.MapPost("/", CreateAsync).RequirePermission(WritePermission);
-        group.MapPut("/{id:guid}", UpdateAsync).RequirePermission(WritePermission);
-        group.MapDelete("/{id:guid}", DeleteAsync).RequirePermission(DeletePermission);
-        group.MapPost("/{id:guid}/disable", DisableAsync).RequirePermission(WritePermission);
-        group.MapPost("/{id:guid}/enable", EnableAsync).RequirePermission(WritePermission);
-        group.MapPost("/{id:guid}/reset-password", ResetPasswordAsync).RequirePermission(WritePermission);
-        group.MapPost("/{id:guid}/revoke-sessions", RevokeSessionsAsync).RequirePermission(WritePermission);
-        group.MapPost("/{id:guid}/unlock", UnlockAsync).RequirePermission(WritePermission);
+        group.MapPost("/", CreateAsync).RequirePermission(WritePermission).Audited("users.create");
+        group.MapPut("/{id:guid}", UpdateAsync).RequirePermission(WritePermission).Audited("users.update");
+        group.MapDelete("/{id:guid}", DeleteAsync).RequirePermission(DeletePermission).Audited("users.delete");
+        group.MapPost("/{id:guid}/disable", DisableAsync).RequirePermission(WritePermission).Audited("users.disable");
+        group.MapPost("/{id:guid}/enable", EnableAsync).RequirePermission(WritePermission).Audited("users.enable");
+        group.MapPost("/{id:guid}/reset-password", ResetPasswordAsync).RequirePermission(WritePermission).Audited("users.reset-password");
+        group.MapPost("/{id:guid}/revoke-sessions", RevokeSessionsAsync).RequirePermission(WritePermission).Audited("users.revoke-sessions");
+        group.MapPost("/{id:guid}/unlock", UnlockAsync).RequirePermission(WritePermission).Audited("users.unlock");
         group.MapGet("/{id:guid}/account", UserAccountEndpoints.GetAsync).RequirePermission(AdvancedPermission);
-        group.MapPut("/{id:guid}/account", UserAccountEndpoints.UpdateAsync).RequirePermission(AdvancedPermission);
+        group.MapPut("/{id:guid}/account", UserAccountEndpoints.UpdateAsync).RequirePermission(AdvancedPermission).Audited("users.account.update");
         group.MapGet("/{id:guid}/claims", UserClaimsEndpoints.ListAsync).RequirePermission(AdvancedPermission);
-        group.MapPost("/{id:guid}/claims", UserClaimsEndpoints.AddAsync).RequirePermission(AdvancedPermission);
-        group.MapPut("/{id:guid}/claims", UserClaimsEndpoints.ReplaceAsync).RequirePermission(AdvancedPermission);
-        group.MapPost("/{id:guid}/claims/remove", UserClaimsEndpoints.RemoveAsync).RequirePermission(AdvancedPermission);
+        group.MapPost("/{id:guid}/claims", UserClaimsEndpoints.AddAsync).RequirePermission(AdvancedPermission).Audited("users.claims.add");
+        group.MapPut("/{id:guid}/claims", UserClaimsEndpoints.ReplaceAsync).RequirePermission(AdvancedPermission).Audited("users.claims.replace");
+        group.MapPost("/{id:guid}/claims/remove", UserClaimsEndpoints.RemoveAsync).RequirePermission(AdvancedPermission).Audited("users.claims.remove");
     }
 
     internal static async Task<IResult> ListAsync(
@@ -166,6 +167,7 @@ public sealed class UsersModule : IAdminModule
         CreateUserRequest request,
         UserManager<AdminUser> users,
         IValidator<UserInput> validator,
+        IAdminAuditContext audit,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -183,6 +185,7 @@ public sealed class UsersModule : IAdminModule
         }
 
         string email = request.Email!.Trim();
+        audit.Target("user", null, email);
         var user = new AdminUser
         {
             UserName = email,
@@ -199,6 +202,9 @@ public sealed class UsersModule : IAdminModule
             return Results.ValidationProblem(ValidationMapping.ToErrors(created.Errors, "password"));
         }
 
+        audit.Target("user", user.Id.ToString(), email);
+        audit.Change("email", null, email);
+        audit.Change("displayName", null, user.DisplayName);
         return Results.Created($"/api/admin/users/{user.Id}", await ToResponseAsync(users, user, time).ConfigureAwait(false));
     }
 
@@ -209,6 +215,7 @@ public sealed class UsersModule : IAdminModule
         ClaimsPrincipal principal,
         IAdminPermissionService permissions,
         IValidator<UserInput> validator,
+        IAdminAuditContext audit,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -217,6 +224,8 @@ public sealed class UsersModule : IAdminModule
         {
             return UserNotFound();
         }
+
+        audit.Target("user", user.Id.ToString(), user.Email);
 
         if (await CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
         {
@@ -230,17 +239,33 @@ public sealed class UsersModule : IAdminModule
         }
 
         string email = request.Email!.Trim();
+        string? oldEmail = user.Email;
+        string? oldDisplayName = user.DisplayName;
         user.Email = email;
         user.UserName = email;
         user.DisplayName = request.DisplayName!.Trim();
 
         IdentityResult updated = await users.UpdateAsync(user).ConfigureAwait(false);
+        if (updated.Succeeded)
+        {
+            audit.Target("user", user.Id.ToString(), email);
+            if (!string.Equals(oldEmail, email, StringComparison.Ordinal))
+            {
+                audit.Change("email", oldEmail, email);
+            }
+
+            if (!string.Equals(oldDisplayName, user.DisplayName, StringComparison.Ordinal))
+            {
+                audit.Change("displayName", oldDisplayName, user.DisplayName);
+            }
+        }
+
         return updated.Succeeded
             ? Results.Ok(await ToResponseAsync(users, user, time).ConfigureAwait(false))
             : Results.ValidationProblem(ValidationMapping.ToErrors(updated.Errors, "email"));
     }
 
-    internal static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users, IAdminPermissionService permissions)
+    internal static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users, IAdminPermissionService permissions, IAdminAuditContext audit)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -248,6 +273,7 @@ public sealed class UsersModule : IAdminModule
             return UserNotFound();
         }
 
+        audit.Target("user", user.Id.ToString(), user.Email);
         if (await CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
         {
             return notAllowed;
@@ -268,7 +294,7 @@ public sealed class UsersModule : IAdminModule
         return result.Succeeded ? Results.NoContent() : Failed(result);
     }
 
-    internal static async Task<IResult> DisableAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users, IAdminPermissionService permissions)
+    internal static async Task<IResult> DisableAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users, IAdminPermissionService permissions, IAdminAuditContext audit)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -276,6 +302,7 @@ public sealed class UsersModule : IAdminModule
             return UserNotFound();
         }
 
+        audit.Target("user", user.Id.ToString(), user.Email);
         if (await CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
         {
             return notAllowed;
@@ -291,6 +318,7 @@ public sealed class UsersModule : IAdminModule
             return RuleViolation(LastSuperAdmin);
         }
 
+        bool wasDisabled = UserMapping.IsDisabled(user);
         user.LockoutEnabled = true;
         user.LockoutEnd = DateTimeOffset.MaxValue;
         IdentityResult result = await users.UpdateAsync(user).ConfigureAwait(false);
@@ -300,10 +328,15 @@ public sealed class UsersModule : IAdminModule
             result = await users.UpdateSecurityStampAsync(user).ConfigureAwait(false);
         }
 
+        if (result.Succeeded)
+        {
+            audit.Change("isDisabled", wasDisabled, true);
+        }
+
         return result.Succeeded ? Results.NoContent() : Failed(result);
     }
 
-    internal static async Task<IResult> EnableAsync(Guid id, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions)
+    internal static async Task<IResult> EnableAsync(Guid id, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions, IAdminAuditContext audit)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -311,18 +344,25 @@ public sealed class UsersModule : IAdminModule
             return UserNotFound();
         }
 
+        audit.Target("user", user.Id.ToString(), user.Email);
         if (await CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
         {
             return notAllowed;
         }
 
+        bool wasDisabled = UserMapping.IsDisabled(user);
         user.LockoutEnd = null;
         user.AccessFailedCount = 0;
         IdentityResult result = await users.UpdateAsync(user).ConfigureAwait(false);
+        if (result.Succeeded)
+        {
+            audit.Change("isDisabled", wasDisabled, false);
+        }
+
         return result.Succeeded ? Results.NoContent() : Failed(result);
     }
 
-    internal static async Task<IResult> ResetPasswordAsync(Guid id, ResetPasswordRequest request, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions)
+    internal static async Task<IResult> ResetPasswordAsync(Guid id, ResetPasswordRequest request, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions, IAdminAuditContext audit)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -330,6 +370,7 @@ public sealed class UsersModule : IAdminModule
             return UserNotFound();
         }
 
+        audit.Target("user", user.Id.ToString(), user.Email);
         if (await CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
         {
             return notAllowed;
@@ -342,12 +383,17 @@ public sealed class UsersModule : IAdminModule
 
         string token = await users.GeneratePasswordResetTokenAsync(user).ConfigureAwait(false);
         IdentityResult result = await users.ResetPasswordAsync(user, token, request.NewPassword).ConfigureAwait(false);
+        if (result.Succeeded)
+        {
+            audit.Note("Password reset by an administrator"); // never the password itself
+        }
+
         return result.Succeeded
             ? Results.NoContent() // ResetPasswordAsync also updates the security stamp.
             : Results.ValidationProblem(ValidationMapping.ToErrors(result.Errors, "newPassword"));
     }
 
-    internal static async Task<IResult> RevokeSessionsAsync(Guid id, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions)
+    internal static async Task<IResult> RevokeSessionsAsync(Guid id, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions, IAdminAuditContext audit)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -355,6 +401,7 @@ public sealed class UsersModule : IAdminModule
             return UserNotFound();
         }
 
+        audit.Target("user", user.Id.ToString(), user.Email);
         if (await CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
         {
             return notAllowed;
@@ -362,10 +409,15 @@ public sealed class UsersModule : IAdminModule
 
         // Ends the user's sessions at their next security stamp check.
         IdentityResult result = await users.UpdateSecurityStampAsync(user).ConfigureAwait(false);
+        if (result.Succeeded)
+        {
+            audit.Note("Ended all sessions of the user");
+        }
+
         return result.Succeeded ? Results.NoContent() : Failed(result);
     }
 
-    internal static async Task<IResult> UnlockAsync(Guid id, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions)
+    internal static async Task<IResult> UnlockAsync(Guid id, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions, IAdminAuditContext audit, TimeProvider time)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -373,6 +425,7 @@ public sealed class UsersModule : IAdminModule
             return UserNotFound();
         }
 
+        audit.Target("user", user.Id.ToString(), user.Email);
         if (await CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
         {
             return notAllowed;
@@ -383,9 +436,15 @@ public sealed class UsersModule : IAdminModule
             return RuleViolation(UnlockDisabled);
         }
 
+        bool wasLocked = user.LockoutEnd is { } lockEnd && lockEnd > time.GetUtcNow();
         user.LockoutEnd = null;
         user.AccessFailedCount = 0;
         IdentityResult result = await users.UpdateAsync(user).ConfigureAwait(false);
+        if (result.Succeeded)
+        {
+            audit.Note(wasLocked ? "Cleared the lockout" : "Reset the failed sign-in count");
+        }
+
         return result.Succeeded ? Results.NoContent() : Failed(result);
     }
 

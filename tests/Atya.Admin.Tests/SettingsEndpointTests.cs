@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
 using Atya.Admin.Modules;
@@ -98,7 +99,8 @@ public sealed class SettingsEndpointTests(PostgresFixture postgres)
             ModeKey,
             NotesKey,
             RestrictedKey,
-            TitleKey);
+            TitleKey,
+            AuditModule.RetentionDaysSetting);
 
         SettingDto pageSize = list.Single(s => s.Key == PageSizeKey);
         pageSize.ModuleId.Should().Be("users");

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -25,8 +26,8 @@ internal static class AuthEndpoints
     {
         RouteGroupBuilder auth = api.MapGroup("/auth");
 
-        auth.MapPost("/login", LoginAsync).AllowAnonymous();
-        auth.MapPost("/logout", LogoutAsync);
+        auth.MapPost("/login", LoginAsync).AllowAnonymous().Audited("auth.login");
+        auth.MapPost("/logout", LogoutAsync).Audited("auth.logout");
         auth.MapGet("/me", MeAsync);
     }
 
@@ -35,6 +36,7 @@ internal static class AuthEndpoints
         UserManager<AdminUser> users,
         SignInManager<AdminUser> signIn,
         IAdminPermissionService permissions,
+        IAdminAuditContext audit,
         TimeProvider time)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
@@ -52,6 +54,11 @@ internal static class AuthEndpoints
         {
             return TypedResults.ValidationProblem(errors);
         }
+
+        // Nobody is signed in yet: the actor is the attempted email, and gets an id only on success. The password is never recorded.
+        string attempted = request.Email!.Trim();
+        audit.Actor(null, attempted);
+        audit.Target("user", null, attempted);
 
         AdminUser? user = await users.FindByEmailAsync(request.Email!).ConfigureAwait(false);
         if (user is null)
@@ -80,6 +87,9 @@ internal static class AuthEndpoints
         {
             return Unauthorized(InvalidCredentials);
         }
+
+        audit.Actor(user.Id, user.Email);
+        audit.Target("user", user.Id.ToString(), user.Email);
 
         user.LastSignInAt = time.GetUtcNow();
         await users.UpdateAsync(user).ConfigureAwait(false);

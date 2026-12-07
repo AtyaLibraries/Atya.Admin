@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
 using Microsoft.AspNetCore.Http;
@@ -52,7 +53,7 @@ internal static class UserClaimsEndpoints
             .ToList());
     }
 
-    internal static async Task<IResult> AddAsync(Guid id, UserClaimRequest request, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions)
+    internal static async Task<IResult> AddAsync(Guid id, UserClaimRequest request, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions, IAdminAuditContext audit)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -60,6 +61,7 @@ internal static class UserClaimsEndpoints
             return UsersModule.UserNotFound();
         }
 
+        audit.Target("user", user.Id.ToString(), user.Email);
         if (await UsersModule.CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
         {
             return notAllowed;
@@ -78,12 +80,17 @@ internal static class UserClaimsEndpoints
         }
 
         IdentityResult result = await users.AddClaimAsync(user, claim).ConfigureAwait(false);
+        if (result.Succeeded)
+        {
+            audit.Change("claim", null, Describe(claim));
+        }
+
         return result.Succeeded
             ? Results.Created($"/api/admin/users/{id}/claims", ToModel(claim))
             : UsersModule.Failed(result);
     }
 
-    internal static async Task<IResult> ReplaceAsync(Guid id, ReplaceUserClaimRequest request, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions)
+    internal static async Task<IResult> ReplaceAsync(Guid id, ReplaceUserClaimRequest request, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions, IAdminAuditContext audit)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -91,6 +98,7 @@ internal static class UserClaimsEndpoints
             return UsersModule.UserNotFound();
         }
 
+        audit.Target("user", user.Id.ToString(), user.Email);
         if (await UsersModule.CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
         {
             return notAllowed;
@@ -133,12 +141,14 @@ internal static class UserClaimsEndpoints
             {
                 return UsersModule.Failed(result);
             }
+
+            audit.Change("claim", Describe(current), Describe(replacement));
         }
 
         return Results.Ok(ToModel(replacement));
     }
 
-    internal static async Task<IResult> RemoveAsync(Guid id, UserClaimRequest request, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions)
+    internal static async Task<IResult> RemoveAsync(Guid id, UserClaimRequest request, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions, IAdminAuditContext audit)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -146,6 +156,7 @@ internal static class UserClaimsEndpoints
             return UsersModule.UserNotFound();
         }
 
+        audit.Target("user", user.Id.ToString(), user.Email);
         if (await UsersModule.CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
         {
             return notAllowed;
@@ -164,6 +175,11 @@ internal static class UserClaimsEndpoints
         }
 
         IdentityResult result = await users.RemoveClaimAsync(user, claim).ConfigureAwait(false);
+        if (result.Succeeded)
+        {
+            audit.Change("claim", Describe(claim), null);
+        }
+
         return result.Succeeded ? Results.NoContent() : UsersModule.Failed(result);
     }
 
@@ -199,6 +215,8 @@ internal static class UserClaimsEndpoints
 
         return errors;
     }
+
+    private static string Describe(Claim claim) => claim.Type + "=" + claim.Value;
 
     private static UserClaim ToModel(Claim claim) => new(claim.Type, claim.Value, IsReserved(claim.Type));
 

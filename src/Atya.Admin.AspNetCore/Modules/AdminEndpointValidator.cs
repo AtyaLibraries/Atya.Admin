@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -43,6 +44,8 @@ internal static partial class AdminEndpointValidator
                     $"Endpoint '{endpoint.DisplayName}' is mapped under '{apiPrefix}', which is reserved for the admin platform. Map it in a module or move it.");
             }
 
+            ValidateAudited(endpoint);
+
             if (endpoint.Metadata.GetMetadata<AdminModuleEndpointMetadata>() is { } module)
             {
                 ValidatePermissions(endpoint, module.ModuleId, declared);
@@ -59,6 +62,20 @@ internal static partial class AdminEndpointValidator
                         $"Two admin endpoints handle {key}: '{seen[key]}' and '{endpoint.DisplayName}'.");
                 }
             }
+        }
+    }
+
+    /// <summary>ADM0014: every state-changing admin endpoint records an audit action.</summary>
+    private static void ValidateAudited(RouteEndpoint endpoint)
+    {
+        IEnumerable<string> methods = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["*"];
+        bool changesState = methods.Any(m => !HttpMethods.IsGet(m) && !HttpMethods.IsHead(m) && !HttpMethods.IsOptions(m));
+
+        if (changesState && endpoint.Metadata.GetMetadata<AdminAuditAction>() is null)
+        {
+            throw new AdminConfigurationException(
+                AdminErrorIds.UnauditedEndpoint,
+                $"Endpoint '{endpoint.DisplayName}' changes state but is not audited. Add .Audited(\"{{moduleId}}.<action>\") so every admin write is recorded in the audit log.");
         }
     }
 

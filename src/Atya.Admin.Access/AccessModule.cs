@@ -1,3 +1,4 @@
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Modules;
 using Microsoft.AspNetCore.Builder;
@@ -46,12 +47,12 @@ public sealed class AccessModule : IAdminModule
         ArgumentNullException.ThrowIfNull(group);
         group.MapGet("/roles", RoleEndpoints.ListAsync).RequirePermission(RolesReadPermission);
         group.MapGet("/roles/{id:guid}", RoleEndpoints.GetAsync).RequirePermission(RolesReadPermission);
-        group.MapPost("/roles", RoleEndpoints.CreateAsync).RequirePermission(RolesWritePermission);
-        group.MapPut("/roles/{id:guid}", RoleEndpoints.UpdateAsync).RequirePermission(RolesWritePermission);
-        group.MapPost("/roles/{id:guid}/duplicate", RoleEndpoints.DuplicateAsync).RequirePermission(RolesWritePermission);
-        group.MapDelete("/roles/{id:guid}", RoleEndpoints.DeleteAsync).RequirePermission(RolesWritePermission);
+        group.MapPost("/roles", RoleEndpoints.CreateAsync).RequirePermission(RolesWritePermission).Audited("access.roles.create");
+        group.MapPut("/roles/{id:guid}", RoleEndpoints.UpdateAsync).RequirePermission(RolesWritePermission).Audited("access.roles.update");
+        group.MapPost("/roles/{id:guid}/duplicate", RoleEndpoints.DuplicateAsync).RequirePermission(RolesWritePermission).Audited("access.roles.duplicate");
+        group.MapDelete("/roles/{id:guid}", RoleEndpoints.DeleteAsync).RequirePermission(RolesWritePermission).Audited("access.roles.delete");
         group.MapGet("/users/{userId:guid}/roles", UserRoleEndpoints.GetAsync).RequirePermission(RolesReadPermission);
         group.MapGet("/users/{userId:guid}/effective-permissions", UserRoleEndpoints.EffectivePermissionsAsync).RequirePermission(RolesReadPermission);
-        group.MapPut("/users/{userId:guid}/roles", UserRoleEndpoints.SetAsync).RequirePermission(RolesAssignPermission);
+        group.MapPut("/users/{userId:guid}/roles", UserRoleEndpoints.SetAsync).RequirePermission(RolesAssignPermission).Audited("access.users.roles.update");
     }
 }

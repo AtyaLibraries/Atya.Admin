@@ -81,4 +81,7 @@ public static class AdminErrorIds
 
     /// <summary>A setting definition is invalid: bad default, Choice without options, Min above Max, or an undeclared permission.</summary>
     public const string InvalidSettingDefinition = "ADM0013";
+
+    /// <summary>A state-changing admin endpoint has no <c>.Audited(...)</c> action.</summary>
+    public const string UnauditedEndpoint = "ADM0014";
 }

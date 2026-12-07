@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.RegularExpressions;
+using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
 using Microsoft.AspNetCore.Http;
@@ -82,6 +83,7 @@ internal static partial class UserAccountEndpoints
         UserManager<AdminUser> users,
         IAdminPermissionService permissions,
         IOptions<IdentityOptions> identityOptions,
+        IAdminAuditContext audit,
         TimeProvider time)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
@@ -89,6 +91,8 @@ internal static partial class UserAccountEndpoints
         {
             return UsersModule.UserNotFound();
         }
+
+        audit.Target("user", user.Id.ToString(), user.Email);
 
         if (await UsersModule.CheckManageAsync(principal, user, users, permissions).ConfigureAwait(false) is { } notAllowed)
         {
@@ -152,6 +156,7 @@ internal static partial class UserAccountEndpoints
         }
 
         bool turnsTwoFactorOff = user.TwoFactorEnabled && !request.TwoFactorEnabled;
+        UserAccount before = ToAccount(user);
 
         user.EmailConfirmed = request.EmailConfirmed;
         user.PhoneNumber = phone;
@@ -180,12 +185,28 @@ internal static partial class UserAccountEndpoints
 
         if (result.Succeeded)
         {
-            return Results.Ok(ToAccount(user));
+            UserAccount after = ToAccount(user);
+            RecordChange(audit, "emailConfirmed", before.EmailConfirmed, after.EmailConfirmed);
+            RecordChange(audit, "phoneNumber", before.PhoneNumber, after.PhoneNumber);
+            RecordChange(audit, "phoneNumberConfirmed", before.PhoneNumberConfirmed, after.PhoneNumberConfirmed);
+            RecordChange(audit, "twoFactorEnabled", before.TwoFactorEnabled, after.TwoFactorEnabled);
+            RecordChange(audit, "lockoutEnabled", before.LockoutEnabled, after.LockoutEnabled);
+            RecordChange(audit, "lockoutEnd", before.LockoutEnd, after.LockoutEnd);
+            RecordChange(audit, "accessFailedCount", before.AccessFailedCount, after.AccessFailedCount);
+            return Results.Ok(after);
         }
 
         return result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure))
             ? ConflictResult()
             : UsersModule.Failed(result);
+    }
+
+    private static void RecordChange<T>(IAdminAuditContext audit, string field, T oldValue, T newValue)
+    {
+        if (!EqualityComparer<T>.Default.Equals(oldValue, newValue))
+        {
+            audit.Change(field, oldValue, newValue);
+        }
     }
 
     // The database keeps microseconds, so a value the client got back from us can differ by a few ticks.
