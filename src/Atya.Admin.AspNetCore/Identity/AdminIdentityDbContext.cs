@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Atya.Admin.Identity;
 
@@ -34,6 +36,12 @@ internal sealed class AdminIdentityDbContextDesignFactory : IDesignTimeDbContext
         var builder = new DbContextOptionsBuilder<AdminIdentityDbContext>();
         builder.UseNpgsql("Host=design-time;Database=design-time", npgsql =>
             npgsql.MigrationsHistoryTable("__ef_migrations_history", AdminIdentityDbContext.Schema));
+
+        // The model depends on the store schema version, which the context reads from the application's IdentityOptions.
+        // The running app sets version 3 (passkeys); the design-time model must match, or migrations would miss the tables.
+        builder.UseApplicationServiceProvider(new ServiceCollection()
+            .Configure<IdentityOptions>(options => options.Stores.SchemaVersion = IdentitySchemaVersions.Version3)
+            .BuildServiceProvider());
         return new AdminIdentityDbContext(builder.Options);
     }
 }

@@ -17,6 +17,16 @@ namespace Atya.Admin;
 internal static class AdminSecurity
 {
     public const string LoginPath = AdminEndpointRouteBuilderExtensions.ApiPrefix + "/auth/login";
+
+    /// <summary>Every endpoint that signs someone in shares one limit per client address.</summary>
+    private static readonly string[] SignInPaths =
+    [
+        LoginPath,
+        LoginPath + "/two-factor",
+        AdminEndpointRouteBuilderExtensions.ApiPrefix + "/auth/passkey/request-options",
+        AdminEndpointRouteBuilderExtensions.ApiPrefix + "/auth/passkey/login",
+    ];
+
     public const string TooManyAttempts = "Too many sign-in attempts. Try again in a minute.";
 
     public static void AddSecurity(IServiceCollection services)
@@ -32,7 +42,7 @@ internal static class AdminSecurity
 
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-                HttpMethods.IsPost(context.Request.Method) && context.Request.Path.Equals(LoginPath, StringComparison.OrdinalIgnoreCase)
+                HttpMethods.IsPost(context.Request.Method) && IsSignIn(context.Request.Path)
                     ? RateLimitPartition.GetFixedWindowLimiter(
                         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                         _ => new FixedWindowRateLimiterOptions { PermitLimit = permitLimit, Window = window, QueueLimit = 0, AutoReplenishment = true })
@@ -57,6 +67,9 @@ internal static class AdminSecurity
             };
         });
     }
+
+    private static bool IsSignIn(PathString path) =>
+        SignInPaths.Any(signInPath => path.Equals(signInPath, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Adds the headers to responses under <c>/admin</c> and <c>/api/admin</c>.</summary>
     public static Task ApplyHeadersAsync(HttpContext context, RequestDelegate next)

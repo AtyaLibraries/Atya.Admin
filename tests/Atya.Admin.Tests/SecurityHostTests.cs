@@ -116,6 +116,52 @@ public sealed partial class SecurityHostTests
         (await client.GetAsync(new Uri("/api/admin/auth/me", UriKind.Relative), Ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, "only sign-in is limited");
     }
 
+    [Fact]
+    public async Task The_two_factor_step_and_the_passkey_endpoints_share_the_sign_in_limit()
+    {
+        await using var factory = new DemoHostFactory(UnreachableDatabase, new Dictionary<string, string?>
+        {
+            ["Admin:Database:ApplyMigrationsOnStartup"] = "false",
+            ["Admin:Security:LoginRateLimit:PermitLimit"] = "3",
+            ["Admin:Security:LoginRateLimit:WindowSeconds"] = "60",
+        });
+        using HttpClient client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Atya-Admin", "1");
+
+        // Empty bodies are rejected before any database access, which keeps this test independent of PostgreSQL.
+        (await client.PostAsJsonAsync(Login, new LoginRequest(null, null), Ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.PostAsJsonAsync(new Uri("/api/admin/auth/login/two-factor", UriKind.Relative), new TwoFactorLoginRequest(null, null), Ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.PostAsJsonAsync(new Uri("/api/admin/auth/passkey/login", UriKind.Relative), new PasskeyLoginRequest(null), Ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        foreach (string path in new[] { "/api/admin/auth/login/two-factor", "/api/admin/auth/passkey/login", "/api/admin/auth/passkey/request-options", "/api/admin/auth/login" })
+        {
+            HttpResponseMessage limited = await client.PostAsJsonAsync(new Uri(path, UriKind.Relative), new { }, Ct);
+
+            limited.StatusCode.Should().Be(HttpStatusCode.TooManyRequests, $"{path} counts towards the same limit");
+            limited.Headers.RetryAfter.Should().NotBeNull();
+            using JsonDocument body = JsonDocument.Parse(await limited.Content.ReadAsStringAsync(Ct));
+            body.RootElement.GetProperty("detail").GetString().Should().Be("Too many sign-in attempts. Try again in a minute.");
+        }
+    }
+
+    [Fact]
+    public async Task The_two_factor_step_is_limited_on_its_own_too()
+    {
+        await using var factory = new DemoHostFactory(UnreachableDatabase, new Dictionary<string, string?>
+        {
+            ["Admin:Database:ApplyMigrationsOnStartup"] = "false",
+            ["Admin:Security:LoginRateLimit:PermitLimit"] = "2",
+        });
+        using HttpClient client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Atya-Admin", "1");
+        var url = new Uri("/api/admin/auth/login/two-factor", UriKind.Relative);
+
+        (await client.PostAsJsonAsync(url, new TwoFactorLoginRequest(null, null), Ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.PostAsJsonAsync(url, new TwoFactorLoginRequest(null, null), Ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        (await client.PostAsJsonAsync(url, new TwoFactorLoginRequest("123456", null), Ct)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+    }
+
     [GeneratedRegex(@"/admin/assets/[^""']+\.js")]
     private static partial Regex AssetPath();
 

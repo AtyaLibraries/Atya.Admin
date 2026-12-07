@@ -101,9 +101,12 @@ public sealed class AuditPipelineTests
         string[] actions = endpoints.Endpoints.Select(e => e.Metadata.GetMetadata<AdminAuditAction>()?.Name).OfType<string>().ToArray();
         actions.Should().BeEquivalentTo(
         [
-            "auth.login", "auth.logout", "account.profile", "account.change-password", "account.sign-out-others",
+            "auth.login", "auth.login.two-factor", "auth.login.passkey", "auth.login.passkey.options", "auth.logout",
+            "account.profile", "account.change-password", "account.sign-out-others",
+            "account.two-factor.setup", "account.two-factor.enable", "account.two-factor.disable", "account.two-factor.recovery-codes", "account.two-factor.forget-browser",
+            "account.passkeys.creation-options", "account.passkeys.add", "account.passkeys.rename", "account.passkeys.remove",
             "users.create", "users.update", "users.delete", "users.disable", "users.enable", "users.reset-password", "users.revoke-sessions", "users.unlock",
-            "users.account.update", "users.claims.add", "users.claims.replace", "users.claims.remove",
+            "users.account.update", "users.claims.add", "users.claims.replace", "users.claims.remove", "users.passkeys.remove",
             "access.roles.create", "access.roles.update", "access.roles.delete", "access.roles.duplicate", "access.users.roles.update",
             "settings.update", "settings.reset",
         ]);
@@ -640,9 +643,12 @@ public sealed partial class AuditTests(PostgresFixture postgres)
         actions.Should().OnlyHaveUniqueItems();
         actions.Should().Contain(
         [
-            "auth.login", "auth.logout", "account.profile", "account.change-password", "account.sign-out-others",
+            "auth.login", "auth.login.two-factor", "auth.login.passkey", "auth.login.passkey.options", "auth.logout",
+            "account.profile", "account.change-password", "account.sign-out-others",
+            "account.two-factor.setup", "account.two-factor.enable", "account.two-factor.disable", "account.two-factor.recovery-codes", "account.two-factor.forget-browser",
+            "account.passkeys.creation-options", "account.passkeys.add", "account.passkeys.rename", "account.passkeys.remove",
             "users.create", "users.update", "users.delete", "users.disable", "users.enable", "users.reset-password", "users.revoke-sessions", "users.unlock",
-            "users.account.update", "users.claims.add", "users.claims.replace", "users.claims.remove",
+            "users.account.update", "users.claims.add", "users.claims.replace", "users.claims.remove", "users.passkeys.remove",
             "access.roles.create", "access.roles.update", "access.roles.delete", "access.roles.duplicate", "access.users.roles.update",
             "settings.update", "settings.reset",
         ]);
