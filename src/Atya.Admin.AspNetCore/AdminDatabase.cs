@@ -20,6 +20,14 @@ public interface IAdminModuleDatabase
     /// <param name="cancellationToken">Cancels the migration.</param>
     /// <returns>A task that completes when the schema is up to date.</returns>
     Task MigrateAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Checks whether the module's schema has migrations that are not applied yet.
+    /// Called at startup when migrations do not run, so the host can warn and report it on the ready health check.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    /// <returns><see langword="true"/> when at least one migration is pending.</returns>
+    Task<bool> HasPendingMigrationsAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>

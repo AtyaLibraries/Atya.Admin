@@ -47,3 +47,62 @@ jobs:
       # Integration tests start PostgreSQL in Docker (available on ubuntu-latest).
       - name: Test
         run: dotnet test --solution Atya.Admin.slnx -c Release --no-build
+
+      # Idempotent SQL per schema (identity, settings, audit) for production deployments.
+      - name: Generate migration scripts
+        shell: pwsh
+        run: ./scripts/migrations-sql.ps1
+
+      - name: Upload SQL migration scripts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sql
+          path: artifacts/sql
+          if-no-files-found: error
+
+  # Packs the packages, creates a brand-new app from the README quick start and smoke-tests it against PostgreSQL.
+  fresh-app-proof:
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: proof
+          POSTGRES_PASSWORD: proof-ci-only
+          POSTGRES_DB: fresh_app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U proof -d fresh_app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/admin/package-lock.json
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Fresh-app proof
+        shell: pwsh
+        env:
+          # Throwaway database of the job's service container; not a real secret.
+          ATYA_PROOF_CONNECTION_STRING: Host=localhost;Port=5432;Database=fresh_app;Username=proof;Password=proof-ci-only
+        run: ./scripts/fresh-app-proof.ps1
+
+      - name: Upload packages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: artifacts/packages
+          if-no-files-found: ignore

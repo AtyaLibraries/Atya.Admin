@@ -17,6 +17,7 @@ A modular admin platform for new ASP.NET Core 10 applications: React admin UI (A
 | `src/Atya.Admin.Ui` | Ships the built admin UI as static web assets under `/admin` |
 | `frontend/admin` | Admin UI source: React + TypeScript + Vite, Arcline tokens |
 | `samples/Atya.Admin.DemoHost` | Demo web app that uses the platform |
+| `scripts` | `pack-local.ps1`, `migrations-sql.ps1`, `fresh-app-proof.ps1` (PowerShell 7) |
 | `tests/Atya.Admin.Tests` | Integration tests (xUnit v3, real PostgreSQL via Testcontainers) |
 
 ## Run locally
@@ -54,6 +55,85 @@ Requirements: .NET 10 SDK, Node 24, a PostgreSQL database. Docker is needed only
 **Visual Studio:** pick the launch profile **"Demo host + Admin UI (hot reload)"** in the toolbar's startup dropdown and press F5. It starts the demo host and `npm run dev`, and opens <http://localhost:5190/admin/>. Run `npm install` in `frontend/admin` once first.
 
 Health probes: `/health`, `/health/live`, `/health/ready`. In Development, <http://localhost:5180/> shows the database status.
+
+## Quick start for a new project
+
+Create a new ASP.NET Core 10 web app and add the packages (all on one version; until they are on nuget.org use a local feed, see [Packages](#packages)):
+
+```powershell
+dotnet new web -n MyApp
+cd MyApp
+dotnet add package Atya.Admin.AspNetCore
+dotnet add package Atya.Admin.Ui
+dotnet add package Atya.Admin.Users
+dotnet add package Atya.Admin.Access
+dotnet add package Atya.Admin.Settings
+dotnet add package Atya.Admin.Audit
+dotnet add package Atya.Admin.SystemInfo
+```
+
+Replace `Program.cs`:
+
+<!-- quick-start -->
+```csharp
+using Atya.Admin;
+using Atya.Admin.Access;
+using Atya.Admin.Audit;
+using Atya.Admin.Settings;
+using Atya.Admin.SystemInfo;
+using Atya.Admin.Users;
+
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddAtyaAdmin(admin => admin
+    .AddModule<SystemInfoModule>()
+    .AddModule<UsersModule>()
+    .AddModule<AccessModule>()
+    .AddModule<SettingsModule>()
+    .AddModule<AuditModule>());
+
+WebApplication app = builder.Build();
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapStaticAssets();
+app.MapAtyaAdmin();
+
+await app.RunAsync();
+```
+
+Store the secrets (never in `appsettings.json`):
+
+```powershell
+dotnet user-secrets init
+dotnet user-secrets set "ConnectionStrings:Admin" "Host=localhost;Port=5432;Database=myapp;Username=...;Password=..."
+dotnet user-secrets set "Admin:Bootstrap:Email" "admin@example.com"
+dotnet user-secrets set "Admin:Bootstrap:Password" "<at least 12 characters>"
+```
+
+First run: `dotnet run`, then open `/admin/` and sign in with the bootstrap admin. In Development the migrations create the `identity`, `settings` and `audit` schemas; the first administrator is created because the user table is empty. See [Production](#production) for everything outside Development.
+
+`scripts/fresh-app-proof.ps1` runs exactly this snippet in a brand-new app on every CI build, so it cannot drift.
+
+### Packages
+
+Seven packages: `Atya.Admin.AspNetCore` (core), `.Ui` (the built admin UI as static web assets under `/admin`), `.Users`, `.Access`, `.Settings`, `.Audit`, `.SystemInfo`. Build them into a local feed with:
+
+```powershell
+pwsh scripts/pack-local.ps1            # version 0.0.0-local.<timestamp>
+pwsh scripts/pack-local.ps1 -Version 3 # version 0.0.0-local.3
+```
+
+Packages land in `artifacts/packages`; add that folder as a NuGet source (`dotnet nuget add source <path> -n atya-local`). The UI ships inside `Atya.Admin.Ui`; there is no npm package for third-party UI modules yet. The repository has no license file yet, so the packages declare no license.
+
+## Production
+
+- **Migrations stay off** outside Development unless `Admin:Database:ApplyMigrationsOnStartup=true`. Generate idempotent SQL scripts with `pwsh scripts/migrations-sql.ps1` (writes `artifacts/sql/identity.sql`, `settings.sql`, `audit.sql`; CI uploads them as a build artifact) and apply them with your usual tooling (for example `psql -f`), identity first. Enabling the flag is fine for a one-off start.
+- **Pending migrations are detected.** At startup, when migrations are off, the app logs a Warning naming the schemas with unapplied migrations and `/health/ready` reports Unhealthy with `Pending migrations: identity, audit`. `/health/live` stays healthy. Restart after applying the scripts.
+- **Bootstrap admin.** Provide `Admin:Bootstrap:Email` and `Admin:Bootstrap:Password` (environment variables `Admin__Bootstrap__Email`, `Admin__Bootstrap__Password`, or a secret store) for the first start only. The admin is created only when the user table is empty. **Remove the bootstrap password from configuration afterwards.**
+- **Run behind HTTPS.** Terminate TLS in front of the app (or use `UseHttpsRedirection` / `UseHsts` in your host); the sign-in cookie must not travel over plain HTTP.
+- Keep the connection string and other secrets in a secret store or environment variables, never in `appsettings.json`.
 
 ## Writing a module
 
