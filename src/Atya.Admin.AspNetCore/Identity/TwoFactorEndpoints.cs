@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
 using System.Text;
-using System.Text.Encodings.Web;
 using Atya.Admin.Audit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -277,7 +276,7 @@ internal static class TwoFactorEndpoints
     internal static string AuthenticatorUri(string email, string key) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"otpauth://totp/{UrlEncoder.Default.Encode(Issuer)}:{UrlEncoder.Default.Encode(email)}?secret={key}&issuer={UrlEncoder.Default.Encode(Issuer)}&digits=6");
+            $"otpauth://totp/{Uri.EscapeDataString(Issuer)}:{Uri.EscapeDataString(email)}?secret={key}&issuer={Uri.EscapeDataString(Issuer)}&digits=6");
 
     /// <summary>Removes the spaces and hyphens people type or copy into a code.</summary>
     internal static string StripCode(string? code) =>
