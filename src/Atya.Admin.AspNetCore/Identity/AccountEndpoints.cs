@@ -29,6 +29,8 @@ internal static class AccountEndpoints
         account.MapPut("/profile", UpdateProfileAsync).Audited("account.profile");
         account.MapPost("/change-password", ChangePasswordAsync).Audited("account.change-password");
         account.MapPost("/sign-out-others", SignOutOthersAsync).Audited("account.sign-out-others");
+        TwoFactorEndpoints.Map(account);
+        PasskeyEndpoints.Map(account);
     }
 
     internal static async Task<Results<Ok<CurrentUserResponse>, ValidationProblem, UnauthorizedHttpResult>> UpdateProfileAsync(
@@ -65,7 +67,7 @@ internal static class AccountEndpoints
         }
 
         return updated.Succeeded
-            ? TypedResults.Ok(AuthEndpoints.ToResponse(user, await permissions.GetGrantedAsync(user).ConfigureAwait(false)))
+            ? TypedResults.Ok(await AuthEndpoints.ToResponseAsync(user, permissions).ConfigureAwait(false))
             : TypedResults.ValidationProblem(ToErrors(updated.Errors, "displayName"));
     }
 

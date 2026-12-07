@@ -31,6 +31,28 @@ public sealed class AdminSecurityOptions
 
     /// <summary>Gets the sign-in rate limit.</summary>
     public AdminLoginRateLimitOptions LoginRateLimit { get; } = new();
+
+    /// <summary>
+    /// Gets or sets whether members of the <c>super-admin</c> role must use two-factor sign-in or a passkey.
+    /// When <see langword="true"/>, a super-admin with neither gets no permissions until they set one up (the account endpoints keep working).
+    /// Default <see langword="false"/>; turn it on in production.
+    /// </summary>
+    public bool RequireTwoFactorForSuperAdmins { get; set; }
+
+    /// <summary>Gets the passkey settings.</summary>
+    public AdminPasskeyOptions Passkeys { get; } = new();
+}
+
+/// <summary>
+/// Passkey settings, bound from <c>Admin:Security:Passkeys</c>.
+/// </summary>
+public sealed class AdminPasskeyOptions
+{
+    /// <summary>
+    /// Gets or sets the relying party id (the domain passkeys are bound to). When not set, the request host is used.
+    /// Set it when the app is served from several host names that must share passkeys.
+    /// </summary>
+    public string? ServerName { get; set; }
 }
 
 /// <summary>

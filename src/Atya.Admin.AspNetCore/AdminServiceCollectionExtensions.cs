@@ -112,12 +112,28 @@ public static class AdminServiceCollectionExtensions
                 options.Lockout.AllowedForNewUsers = true;
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+
+                // Schema version 3 adds the passkey table (migration AddPasskeys).
+                options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;
             })
             .AddRoles<AdminRole>()
             .AddPasswordValidator<AdminPasswordValidator>()
             .AddEntityFrameworkStores<AdminIdentityDbContext>()
-            .AddSignInManager()
+            .AddSignInManager<AdminSignInManager>()
             .AddDefaultTokenProviders();
+
+        // The framework's passkey handler, with the relying party's display name set to "Atya Admin".
+        services.AddScoped<IPasskeyHandler<AdminUser>>(provider => new AdminPasskeyHandler(new PasskeyHandler<AdminUser>(
+            provider.GetRequiredService<UserManager<AdminUser>>(),
+            provider.GetRequiredService<IOptions<IdentityPasskeyOptions>>())));
+
+        // Passkeys: the relying party is the request host unless Admin:Security:Passkeys:ServerName says otherwise.
+        // User verification is required, so a passkey sign-in is a full second factor on its own.
+        services.AddOptions<IdentityPasskeyOptions>().Configure<IOptions<AdminOptions>>((options, admin) =>
+        {
+            options.ServerDomain = string.IsNullOrWhiteSpace(admin.Value.Security.Passkeys.ServerName) ? null : admin.Value.Security.Passkeys.ServerName.Trim();
+            options.UserVerificationRequirement = "required";
+        });
 
         // Disabling a user or resetting a password changes the security stamp; check it often so other sessions end quickly.
         services.Configure<SecurityStampValidatorOptions>(options =>

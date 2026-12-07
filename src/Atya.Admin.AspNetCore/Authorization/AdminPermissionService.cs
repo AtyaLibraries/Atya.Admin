@@ -2,12 +2,14 @@ using System.Security.Claims;
 using Atya.Admin.Identity;
 using Atya.Admin.Modules;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 
 namespace Atya.Admin.Authorization;
 
 /// <summary>
 /// Computes which permissions a user holds: the union of their roles' grants,
 /// or every declared permission for members of <see cref="AdminPermissions.SuperAdminRole"/>.
+/// With <c>Admin:Security:RequireTwoFactorForSuperAdmins</c> on, a super-admin without two-factor sign-in or a passkey holds nothing.
 /// </summary>
 public interface IAdminPermissionService
 {
@@ -26,13 +28,22 @@ public interface IAdminPermissionService
     /// <param name="permission">The permission name.</param>
     /// <returns><see langword="true"/> when granted.</returns>
     Task<bool> HasAsync(ClaimsPrincipal principal, string permission);
+
+    /// <summary>
+    /// Tells whether the user is held back until they set up two-factor sign-in or a passkey:
+    /// <c>Admin:Security:RequireTwoFactorForSuperAdmins</c> is on, the user is a super-admin and has neither.
+    /// </summary>
+    /// <param name="user">The user.</param>
+    /// <returns><see langword="true"/> when the user has no permissions for that reason.</returns>
+    Task<bool> IsTwoFactorSetupRequiredAsync(AdminUser user);
 }
 
 /// <summary>Scoped: results are cached for the lifetime of one request.</summary>
 internal sealed class AdminPermissionService(
     UserManager<AdminUser> users,
     RoleManager<AdminRole> roles,
-    IAdminManifest manifest) : IAdminPermissionService
+    IAdminManifest manifest,
+    IOptions<AdminOptions> options) : IAdminPermissionService
 {
     private static readonly IReadOnlySet<string> None = new HashSet<string>();
     private readonly Dictionary<Guid, IReadOnlySet<string>> cache = [];
@@ -62,6 +73,12 @@ internal sealed class AdminPermissionService(
 
         if (roleNames.Contains(AdminPermissions.SuperAdminRole, StringComparer.Ordinal))
         {
+            if (options.Value.Security.RequireTwoFactorForSuperAdmins && !await HasSecondFactorAsync(user).ConfigureAwait(false))
+            {
+                cache[user.Id] = None;
+                return None;
+            }
+
             granted = manifest.Permissions.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         }
         else
@@ -90,6 +107,18 @@ internal sealed class AdminPermissionService(
         cache[user.Id] = granted;
         return granted;
     }
+
+    public async Task<bool> IsTwoFactorSetupRequiredAsync(AdminUser user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return options.Value.Security.RequireTwoFactorForSuperAdmins
+            && await users.IsInRoleAsync(user, AdminPermissions.SuperAdminRole).ConfigureAwait(false)
+            && !await HasSecondFactorAsync(user).ConfigureAwait(false);
+    }
+
+    private async Task<bool> HasSecondFactorAsync(AdminUser user) =>
+        await users.GetTwoFactorEnabledAsync(user).ConfigureAwait(false)
+        || (users.SupportsUserPasskey && (await users.GetPasskeysAsync(user).ConfigureAwait(false)).Count > 0);
 
     public async Task<bool> HasAsync(ClaimsPrincipal principal, string permission) =>
         (await GetGrantedAsync(principal).ConfigureAwait(false)).Contains(permission);

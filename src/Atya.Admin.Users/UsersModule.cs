@@ -93,6 +93,8 @@ public sealed class UsersModule : IAdminModule
         group.MapPost("/{id:guid}/unlock", UnlockAsync).RequirePermission(WritePermission).Audited("users.unlock");
         group.MapGet("/{id:guid}/account", UserAccountEndpoints.GetAsync).RequirePermission(AdvancedPermission);
         group.MapPut("/{id:guid}/account", UserAccountEndpoints.UpdateAsync).RequirePermission(AdvancedPermission).Audited("users.account.update");
+        group.MapGet("/{id:guid}/passkeys", UserPasskeysEndpoints.ListAsync).RequirePermission(AdvancedPermission);
+        group.MapDelete("/{id:guid}/passkeys/{passkeyId}", UserPasskeysEndpoints.RemoveAsync).RequirePermission(AdvancedPermission).Audited("users.passkeys.remove");
         group.MapGet("/{id:guid}/claims", UserClaimsEndpoints.ListAsync).RequirePermission(AdvancedPermission);
         group.MapPost("/{id:guid}/claims", UserClaimsEndpoints.AddAsync).RequirePermission(AdvancedPermission).Audited("users.claims.add");
         group.MapPut("/{id:guid}/claims", UserClaimsEndpoints.ReplaceAsync).RequirePermission(AdvancedPermission).Audited("users.claims.replace");
