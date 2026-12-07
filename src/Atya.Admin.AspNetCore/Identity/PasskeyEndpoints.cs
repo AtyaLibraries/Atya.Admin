@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Security.Claims;
 using System.Text.Json;
 using Atya.Admin.Audit;
+using Atya.Admin.Email;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -102,6 +103,7 @@ internal static class PasskeyEndpoints
         ClaimsPrincipal principal,
         UserManager<AdminUser> users,
         SignInManager<AdminUser> signIn,
+        IAdminAccountEmails emails,
         IAdminAuditContext audit)
     {
         AdminUser? user = await users.GetUserAsync(principal).ConfigureAwait(false);
@@ -162,6 +164,7 @@ internal static class PasskeyEndpoints
 
         PasskeyResponse response = PasskeyResponse.From(passkey);
         audit.Change("passkey", null, name); // the name only, never the key material
+        await emails.SendPasskeyChangedAlertAsync(user, added: true, name).ConfigureAwait(false);
         return TypedResults.Created("/api/admin/account/passkeys", response);
     }
 
@@ -227,6 +230,7 @@ internal static class PasskeyEndpoints
         string id,
         ClaimsPrincipal principal,
         UserManager<AdminUser> users,
+        IAdminAccountEmails emails,
         IAdminAuditContext audit)
     {
         AdminUser? user = await users.GetUserAsync(principal).ConfigureAwait(false);
@@ -251,6 +255,7 @@ internal static class PasskeyEndpoints
         }
 
         audit.Change("passkey", passkey.Name, null);
+        await emails.SendPasskeyChangedAlertAsync(user, added: false, string.IsNullOrWhiteSpace(passkey.Name) ? PasskeyResponse.DefaultName : passkey.Name).ConfigureAwait(false);
         return TypedResults.NoContent();
     }
 

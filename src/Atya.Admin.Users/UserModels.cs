@@ -11,6 +11,9 @@ namespace Atya.Admin.Users;
 /// <param name="IsLockedOut">Temporarily locked after failed sign-ins (not disabled).</param>
 /// <param name="LastSignInAt">When the user last signed in, or <see langword="null"/> if never.</param>
 /// <param name="Roles">Role names, sorted.</param>
+/// <param name="IsInvited">Invited and has not accepted yet (an invitation is pending and the user has no password).</param>
+/// <param name="InvitedAt">When the user was invited, or <see langword="null"/>.</param>
+/// <param name="EmailConfirmed">Whether the user confirmed their email address.</param>
 public sealed record UserResponse(
     Guid Id,
     string Email,
@@ -19,7 +22,10 @@ public sealed record UserResponse(
     bool IsDisabled,
     bool IsLockedOut,
     DateTimeOffset? LastSignInAt,
-    IReadOnlyList<string> Roles);
+    IReadOnlyList<string> Roles,
+    bool IsInvited = false,
+    DateTimeOffset? InvitedAt = null,
+    bool EmailConfirmed = true);
 
 /// <summary>One page of users.</summary>
 /// <param name="Items">The users on this page.</param>
@@ -37,6 +43,9 @@ public sealed record UserPageResponse(
 /// <summary>Body of <c>POST /api/admin/users</c>.</summary>
 public sealed record CreateUserRequest(string? Email, string? DisplayName, string? Password);
 
+/// <summary>Body of <c>POST /api/admin/users/invite</c>.</summary>
+public sealed record InviteUserRequest(string? Email, string? DisplayName, IReadOnlyList<Guid>? RoleIds);
+
 /// <summary>Body of <c>PUT /api/admin/users/{id}</c>.</summary>
 public sealed record UpdateUserRequest(string? Email, string? DisplayName);
 
@@ -53,6 +62,8 @@ internal static class UserMapping
 {
     public static bool IsDisabled(AdminUser user) => user.LockoutEnd == DateTimeOffset.MaxValue;
 
+    public static bool IsInvited(AdminUser user) => user.InvitedAt is not null && user.PasswordHash is null;
+
     public static UserResponse ToResponse(AdminUser user, IReadOnlyList<string> roles, DateTimeOffset now) =>
         new(
             user.Id,
@@ -62,5 +73,8 @@ internal static class UserMapping
             IsDisabled(user),
             !IsDisabled(user) && user.LockoutEnd is { } end && end > now,
             user.LastSignInAt,
-            roles);
+            roles,
+            IsInvited(user),
+            user.InvitedAt,
+            user.EmailConfirmed);
 }

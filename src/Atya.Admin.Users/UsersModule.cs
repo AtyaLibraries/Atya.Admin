@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
+using Atya.Admin.Email;
 using Atya.Admin.Identity;
 using Atya.Admin.Modules;
 using Atya.Data.Pagination;
@@ -84,6 +85,10 @@ public sealed class UsersModule : IAdminModule
         group.MapGet("/", ListAsync).RequirePermission(ReadPermission);
         group.MapGet("/{id:guid}", GetAsync).RequirePermission(ReadPermission);
         group.MapPost("/", CreateAsync).RequirePermission(WritePermission).Audited("users.create");
+        group.MapPost("/invite", UserInvitationEndpoints.InviteAsync).RequirePermission(WritePermission).Audited("users.invite");
+        group.MapPost("/{id:guid}/invite/resend", UserInvitationEndpoints.ResendAsync).RequirePermission(WritePermission).Audited("users.invite.resend");
+        group.MapPost("/{id:guid}/invite/revoke", UserInvitationEndpoints.RevokeAsync).RequirePermission(WritePermission).Audited("users.invite.revoke");
+        group.MapPost("/{id:guid}/email/send-verification", UserInvitationEndpoints.SendVerificationAsync).RequirePermission(WritePermission).Audited("users.email.send-verification");
         group.MapPut("/{id:guid}", UpdateAsync).RequirePermission(WritePermission).Audited("users.update");
         group.MapDelete("/{id:guid}", DeleteAsync).RequirePermission(DeletePermission).Audited("users.delete");
         group.MapPost("/{id:guid}/disable", DisableAsync).RequirePermission(WritePermission).Audited("users.disable");
@@ -217,6 +222,7 @@ public sealed class UsersModule : IAdminModule
         ClaimsPrincipal principal,
         IAdminPermissionService permissions,
         IValidator<UserInput> validator,
+        IAdminAccountEmails emails,
         IAdminAuditContext audit,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -243,9 +249,14 @@ public sealed class UsersModule : IAdminModule
         string email = request.Email!.Trim();
         string? oldEmail = user.Email;
         string? oldDisplayName = user.DisplayName;
+        bool emailChanged = !string.Equals(oldEmail, email, StringComparison.OrdinalIgnoreCase);
         user.Email = email;
         user.UserName = email;
         user.DisplayName = request.DisplayName!.Trim();
+        if (emailChanged)
+        {
+            user.EmailConfirmed = false; // the new address is unproven until its owner follows the link
+        }
 
         IdentityResult updated = await users.UpdateAsync(user).ConfigureAwait(false);
         if (updated.Succeeded)
@@ -259,6 +270,11 @@ public sealed class UsersModule : IAdminModule
             if (!string.Equals(oldDisplayName, user.DisplayName, StringComparison.Ordinal))
             {
                 audit.Change("displayName", oldDisplayName, user.DisplayName);
+            }
+
+            if (emailChanged)
+            {
+                await UserInvitationEndpoints.SendToNewAddressAsync(principal, user, users, emails).ConfigureAwait(false);
             }
         }
 
@@ -296,7 +312,7 @@ public sealed class UsersModule : IAdminModule
         return result.Succeeded ? Results.NoContent() : Failed(result);
     }
 
-    internal static async Task<IResult> DisableAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users, IAdminPermissionService permissions, IAdminAuditContext audit)
+    internal static async Task<IResult> DisableAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users, IAdminPermissionService permissions, IAdminAccountEmails emails, IAdminAuditContext audit)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -333,6 +349,10 @@ public sealed class UsersModule : IAdminModule
         if (result.Succeeded)
         {
             audit.Change("isDisabled", wasDisabled, true);
+            if (!wasDisabled)
+            {
+                await emails.SendAccountDisabledAlertAsync(user).ConfigureAwait(false);
+            }
         }
 
         return result.Succeeded ? Results.NoContent() : Failed(result);
@@ -364,7 +384,7 @@ public sealed class UsersModule : IAdminModule
         return result.Succeeded ? Results.NoContent() : Failed(result);
     }
 
-    internal static async Task<IResult> ResetPasswordAsync(Guid id, ResetPasswordRequest request, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions, IAdminAuditContext audit)
+    internal static async Task<IResult> ResetPasswordAsync(Guid id, ResetPasswordRequest request, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions, IAdminAccountEmails emails, IAdminAuditContext audit)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -388,6 +408,7 @@ public sealed class UsersModule : IAdminModule
         if (result.Succeeded)
         {
             audit.Note("Password reset by an administrator"); // never the password itself
+            await emails.SendPasswordChangedAlertAsync(user).ConfigureAwait(false);
         }
 
         return result.Succeeded

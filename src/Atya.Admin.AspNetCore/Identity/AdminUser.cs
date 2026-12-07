@@ -15,6 +15,9 @@ public sealed class AdminUser : IdentityUser<Guid>
 
     /// <summary>Gets or sets when the user last signed in with a password, or <see langword="null"/> if never.</summary>
     public DateTimeOffset? LastSignInAt { get; set; }
+
+    /// <summary>Gets or sets when the user was invited, or <see langword="null"/> if they were not (or accepted and cleared it).</summary>
+    public DateTimeOffset? InvitedAt { get; set; }
 }
 
 /// <summary>

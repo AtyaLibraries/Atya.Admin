@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
+using Atya.Admin.Email;
 using Atya.Admin.Identity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -83,6 +84,7 @@ internal static partial class UserAccountEndpoints
         UserManager<AdminUser> users,
         IAdminPermissionService permissions,
         IOptions<IdentityOptions> identityOptions,
+        IAdminAccountEmails emails,
         IAdminAuditContext audit,
         TimeProvider time)
     {
@@ -193,6 +195,11 @@ internal static partial class UserAccountEndpoints
             RecordChange(audit, "lockoutEnabled", before.LockoutEnabled, after.LockoutEnabled);
             RecordChange(audit, "lockoutEnd", before.LockoutEnd, after.LockoutEnd);
             RecordChange(audit, "accessFailedCount", before.AccessFailedCount, after.AccessFailedCount);
+            if (turnsTwoFactorOff)
+            {
+                await emails.SendTwoFactorChangedAlertAsync(user, enabled: false).ConfigureAwait(false);
+            }
+
             return Results.Ok(after);
         }
 

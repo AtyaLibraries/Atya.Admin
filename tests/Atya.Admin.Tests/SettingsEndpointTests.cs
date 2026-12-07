@@ -102,13 +102,13 @@ public sealed class SettingsEndpointTests(PostgresFixture postgres)
             RestrictedKey,
             TitleKey,
             AuditModule.RetentionDaysSetting,
-            EmailModule.SenderAddressSetting,
-            EmailModule.SenderNameSetting,
             EmailModule.ProductNameSetting,
             EmailModule.DeliveryEnabledSetting,
             EmailModule.RetentionDaysSetting,
             EmailModule.NewSignInAlertSetting,
-            EmailModule.PasskeyAlertSetting);
+            EmailModule.PasskeyAlertSetting,
+            EmailModule.SenderAddressSetting,
+            EmailModule.SenderNameSetting);
 
         SettingDto pageSize = list.Single(s => s.Key == PageSizeKey);
         pageSize.ModuleId.Should().Be("users");

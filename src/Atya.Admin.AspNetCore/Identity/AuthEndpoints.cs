@@ -2,11 +2,13 @@ using System.Security.Claims;
 using System.Text.Json;
 using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
+using Atya.Admin.Email;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Options;
 
 namespace Atya.Admin.Identity;
 
@@ -32,13 +34,15 @@ public sealed record TwoFactorRequiredResponse(bool TwoFactorRequired);
 /// <param name="Permissions">The granted permissions.</param>
 /// <param name="TwoFactorEnabled">Whether the user signs in with an authenticator app.</param>
 /// <param name="TwoFactorSetupRequired">Whether the user is held back until they set up two-factor sign-in or a passkey.</param>
+/// <param name="EmailConfirmed">Whether the user has confirmed their email address.</param>
 public sealed record CurrentUserResponse(
     Guid Id,
     string Email,
     string DisplayName,
     IReadOnlyCollection<string> Permissions,
     bool TwoFactorEnabled = false,
-    bool TwoFactorSetupRequired = false);
+    bool TwoFactorSetupRequired = false,
+    bool EmailConfirmed = false);
 
 /// <summary>
 /// <c>/api/admin/auth</c>: login, logout and the current session.
@@ -48,6 +52,7 @@ internal static class AuthEndpoints
     private const string InvalidCredentials = "Invalid email or password.";
     private const string Disabled = "This account is disabled.";
     private const string Locked = "This account is locked after too many failed attempts. Try again later.";
+    internal const string ConfirmEmailFirst = "Confirm your email address first. We sent you a new link.";
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -59,6 +64,7 @@ internal static class AuthEndpoints
         auth.MapPost("/passkey/login", PasskeyLoginAsync).AllowAnonymous().Audited("auth.login.passkey");
         auth.MapPost("/logout", LogoutAsync).Audited("auth.logout");
         auth.MapGet("/me", MeAsync);
+        AccountEmailEndpoints.MapAuth(auth);
     }
 
     internal static async Task<Results<Ok<CurrentUserResponse>, Ok<TwoFactorRequiredResponse>, ValidationProblem, ProblemHttpResult>> LoginAsync(
@@ -67,7 +73,10 @@ internal static class AuthEndpoints
         AdminSignInManager signIn,
         IAdminPermissionService permissions,
         IAdminAuditContext audit,
-        TimeProvider time)
+        TimeProvider time,
+        IOptions<AdminOptions> options,
+        IAdminAccountEmails emails,
+        AdminSignInNotifier notifier)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         if (string.IsNullOrWhiteSpace(request.Email))
@@ -121,6 +130,12 @@ internal static class AuthEndpoints
         audit.Actor(user.Id, user.Email);
         audit.Target("user", user.Id.ToString(), user.Email);
 
+        if (await RefuseUnconfirmedAsync(user, options.Value, emails).ConfigureAwait(false))
+        {
+            audit.Note("Email address not confirmed");
+            return Unauthorized(ConfirmEmailFirst);
+        }
+
         // Signs in (the sign-in time goes into the cookie; the absolute session lifetime counts from it),
         // or, with two-factor on and the browser not remembered, only stores the pending sign-in.
         SignInResult next = await signIn.SignInAfterPasswordAsync(user, request.RememberMe).ConfigureAwait(false);
@@ -133,6 +148,7 @@ internal static class AuthEndpoints
 
         user.LastSignInAt = time.GetUtcNow();
         await users.UpdateAsync(user).ConfigureAwait(false);
+        await notifier.OnSignedInAsync(user).ConfigureAwait(false);
 
         return TypedResults.Ok(await ToResponseAsync(user, permissions).ConfigureAwait(false));
     }
@@ -144,7 +160,8 @@ internal static class AuthEndpoints
         AdminSignInManager signIn,
         IAdminPermissionService permissions,
         IAdminAuditContext audit,
-        TimeProvider time)
+        TimeProvider time,
+        AdminSignInNotifier notifier)
     {
         string? code = string.IsNullOrWhiteSpace(request.Code) ? null : request.Code;
         string? recoveryCode = string.IsNullOrWhiteSpace(request.RecoveryCode) ? null : request.RecoveryCode;
@@ -208,6 +225,7 @@ internal static class AuthEndpoints
         audit.Actor(user.Id, user.Email);
         user.LastSignInAt = time.GetUtcNow();
         await users.UpdateAsync(user).ConfigureAwait(false);
+        await notifier.OnSignedInAsync(user).ConfigureAwait(false);
 
         return TypedResults.Ok(await ToResponseAsync(user, permissions).ConfigureAwait(false));
     }
@@ -234,7 +252,10 @@ internal static class AuthEndpoints
         AdminSignInManager signIn,
         IAdminPermissionService permissions,
         IAdminAuditContext audit,
-        TimeProvider time)
+        TimeProvider time,
+        IOptions<AdminOptions> options,
+        IAdminAccountEmails emails,
+        AdminSignInNotifier notifier)
     {
         string? credential = PasskeyEndpoints.CredentialText(request.Credential);
         if (credential is null)
@@ -273,6 +294,12 @@ internal static class AuthEndpoints
             return Unauthorized(PasskeyEndpoints.NotVerified);
         }
 
+        if (await RefuseUnconfirmedAsync(user, options.Value, emails).ConfigureAwait(false))
+        {
+            audit.Note("Email address not confirmed");
+            return Unauthorized(ConfirmEmailFirst);
+        }
+
         // Stores the new signature counter.
         IdentityResult stored = await users.AddOrUpdatePasskeyAsync(user, assertion.Passkey).ConfigureAwait(false);
         if (!stored.Succeeded)
@@ -286,6 +313,7 @@ internal static class AuthEndpoints
         audit.Actor(user.Id, user.Email);
         user.LastSignInAt = time.GetUtcNow();
         await users.UpdateAsync(user).ConfigureAwait(false);
+        await notifier.OnSignedInAsync(user).ConfigureAwait(false);
 
         return TypedResults.Ok(await ToResponseAsync(user, permissions).ConfigureAwait(false));
     }
@@ -316,7 +344,24 @@ internal static class AuthEndpoints
             user.DisplayName ?? user.Email ?? string.Empty,
             granted.Order(StringComparer.Ordinal).ToList(),
             user.TwoFactorEnabled,
-            await permissions.IsTwoFactorSetupRequiredAsync(user).ConfigureAwait(false));
+            await permissions.IsTwoFactorSetupRequiredAsync(user).ConfigureAwait(false),
+            user.EmailConfirmed);
+    }
+
+    /// <summary>With <c>Admin:Security:RequireConfirmedEmail</c> on, an unconfirmed user is refused and gets a new verification email (within the per-user limit).</summary>
+    private static async Task<bool> RefuseUnconfirmedAsync(AdminUser user, AdminOptions options, IAdminAccountEmails emails)
+    {
+        if (!options.Security.RequireConfirmedEmail || user.EmailConfirmed)
+        {
+            return false;
+        }
+
+        if (emails.TryAcquireVerification(user))
+        {
+            await emails.SendVerificationAsync(user).ConfigureAwait(false);
+        }
+
+        return true;
     }
 
     /// <summary>A disabled account is locked out forever.</summary>

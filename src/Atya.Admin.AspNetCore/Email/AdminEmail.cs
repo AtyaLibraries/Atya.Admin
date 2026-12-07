@@ -66,5 +66,5 @@ internal sealed partial class NoOpAdminEmailSender(ILogger<NoOpAdminEmailSender>
 /// <summary>Email templates the platform itself declares (sign-in related emails); filled by the platform features.</summary>
 internal static class AdminEmailTemplates
 {
-    public static IReadOnlyList<EmailTemplateDefinition> Platform { get; } = [];
+    public static IReadOnlyList<EmailTemplateDefinition> Platform { get; } = PlatformEmailTemplates.All;
 }

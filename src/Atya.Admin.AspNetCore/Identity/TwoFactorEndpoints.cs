@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Text;
 using Atya.Admin.Audit;
+using Atya.Admin.Email;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -104,6 +105,7 @@ internal static class TwoFactorEndpoints
         ClaimsPrincipal principal,
         UserManager<AdminUser> users,
         SignInManager<AdminUser> signIn,
+        IAdminAccountEmails emails,
         IAdminAuditContext audit)
     {
         AdminUser? user = await users.GetUserAsync(principal).ConfigureAwait(false);
@@ -144,6 +146,7 @@ internal static class TwoFactorEndpoints
         await AdminSession.RefreshAsync(signIn, user, principal).ConfigureAwait(false);
         audit.Change("twoFactorEnabled", false, true);
         audit.Note("Two-factor sign-in turned on");
+        await emails.SendTwoFactorChangedAlertAsync(user, enabled: true).ConfigureAwait(false);
         return TypedResults.Ok(new RecoveryCodesResponse(codes.ToList()));
     }
 
@@ -152,6 +155,7 @@ internal static class TwoFactorEndpoints
         ClaimsPrincipal principal,
         UserManager<AdminUser> users,
         SignInManager<AdminUser> signIn,
+        IAdminAccountEmails emails,
         IAdminAuditContext audit)
     {
         AdminUser? user = await users.GetUserAsync(principal).ConfigureAwait(false);
@@ -192,6 +196,7 @@ internal static class TwoFactorEndpoints
         await AdminSession.RefreshAsync(signIn, user, principal).ConfigureAwait(false);
         audit.Change("twoFactorEnabled", true, false);
         audit.Note("Two-factor sign-in turned off");
+        await emails.SendTwoFactorChangedAlertAsync(user, enabled: false).ConfigureAwait(false);
         return TypedResults.NoContent();
     }
 
@@ -200,6 +205,7 @@ internal static class TwoFactorEndpoints
         ClaimsPrincipal principal,
         UserManager<AdminUser> users,
         SignInManager<AdminUser> signIn,
+        IAdminAccountEmails emails,
         IAdminAuditContext audit)
     {
         AdminUser? user = await users.GetUserAsync(principal).ConfigureAwait(false);
@@ -233,6 +239,7 @@ internal static class TwoFactorEndpoints
 
         await AdminSession.RefreshAsync(signIn, user, principal).ConfigureAwait(false);
         audit.Note("Created new recovery codes"); // never the codes themselves
+        await emails.SendRecoveryCodesAlertAsync(user).ConfigureAwait(false);
         return TypedResults.Ok(new RecoveryCodesResponse(codes.ToList()));
     }
 

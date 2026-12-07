@@ -25,6 +25,13 @@ internal static class AdminSecurity
         LoginPath + "/two-factor",
         AdminEndpointRouteBuilderExtensions.ApiPrefix + "/auth/passkey/request-options",
         AdminEndpointRouteBuilderExtensions.ApiPrefix + "/auth/passkey/login",
+
+        // The anonymous email flows (links in emails) share the limit too, so they cannot be used to guess tokens or flood inboxes.
+        AdminEndpointRouteBuilderExtensions.ApiPrefix + "/auth/invitation/check",
+        AdminEndpointRouteBuilderExtensions.ApiPrefix + "/auth/invitation/accept",
+        AdminEndpointRouteBuilderExtensions.ApiPrefix + "/auth/password/forgot",
+        AdminEndpointRouteBuilderExtensions.ApiPrefix + "/auth/password/reset",
+        AdminEndpointRouteBuilderExtensions.ApiPrefix + "/auth/email/confirm",
     ];
 
     public const string TooManyAttempts = "Too many sign-in attempts. Try again in a minute.";
