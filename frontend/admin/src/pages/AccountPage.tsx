@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from "react";
+import { Mail } from "lucide-react";
 import { api } from "../api/client";
 import { PasskeysPanel } from "../account/PasskeysPanel";
 import { TwoFactorPanel } from "../account/TwoFactorPanel";
 import { useAuth, type CurrentUser } from "../auth/AuthContext";
 import { Alert } from "../ui/Alert";
+import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { TextField } from "../ui/Field";
@@ -27,6 +29,10 @@ export function AccountPage() {
   const [passwordErrors, setPasswordErrors] = useState<FormErrors>(noErrors);
   const [passwordNotice, setPasswordNotice] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
+
+  const [sendingVerification, setSendingVerification] = useState(false);
+  const [verificationNotice, setVerificationNotice] = useState(false);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
 
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -72,6 +78,20 @@ export function AccountPage() {
     }
   }
 
+  async function sendVerification() {
+    setSendingVerification(true);
+    setVerificationNotice(false);
+    setVerificationError(null);
+    try {
+      await api<void>("/account/email/send-verification", { method: "POST" });
+      setVerificationNotice(true);
+    } catch (failure) {
+      setVerificationError(toFormErrors(failure).general ?? "Something went wrong.");
+    } finally {
+      setSendingVerification(false);
+    }
+  }
+
   async function signOutOthers() {
     setSigningOut(true);
     setSessionsError(null);
@@ -106,6 +126,28 @@ export function AccountPage() {
             </Button>
           </div>
         </form>
+      </Panel>
+
+      <Panel title="Email">
+        <div className="ar-stack ar-narrow">
+          {verificationNotice && <Alert tone="success">Verification email sent. Check your inbox.</Alert>}
+          {verificationError && (
+            <Alert tone="error" title="Could not send the verification email">
+              {verificationError}
+            </Alert>
+          )}
+          <p>
+            {user?.email}{" "}
+            {user?.emailConfirmed ? <Badge tone="success">Confirmed</Badge> : <Badge tone="warning">Not confirmed</Badge>}
+          </p>
+          {user && !user.emailConfirmed && (
+            <div>
+              <Button icon={<Mail />} loading={sendingVerification} onClick={() => void sendVerification()}>
+                Send verification email
+              </Button>
+            </div>
+          )}
+        </div>
       </Panel>
 
       <Panel title="Change password">

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { Fingerprint, LogIn } from "lucide-react";
 import { ApiError } from "../api/client";
 import { passkeyRequestOptions } from "../account/api";
@@ -184,6 +184,9 @@ export function LoginPage() {
             <Button type="submit" variant="primary" block loading={submitting} icon={<LogIn />}>
               Sign in
             </Button>
+            <Link to="/forgot-password" className="ar-button ar-button--ghost ar-button--block">
+              Forgot password?
+            </Link>
             {passkeysAvailable() && (
               <>
                 <div className="ar-login__divider" aria-hidden="true">

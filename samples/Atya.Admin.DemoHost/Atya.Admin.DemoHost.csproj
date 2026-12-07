@@ -8,6 +8,7 @@
     <ProjectReference Include="..\..\src\Atya.Admin.Access\Atya.Admin.Access.csproj" />
     <ProjectReference Include="..\..\src\Atya.Admin.AspNetCore\Atya.Admin.AspNetCore.csproj" />
     <ProjectReference Include="..\..\src\Atya.Admin.Audit\Atya.Admin.Audit.csproj" />
+    <ProjectReference Include="..\..\src\Atya.Admin.Email\Atya.Admin.Email.csproj" />
     <ProjectReference Include="..\..\src\Atya.Admin.Settings\Atya.Admin.Settings.csproj" />
     <ProjectReference Include="..\..\src\Atya.Admin.SystemInfo\Atya.Admin.SystemInfo.csproj" />
     <ProjectReference Include="..\..\src\Atya.Admin.Users\Atya.Admin.Users.csproj" />

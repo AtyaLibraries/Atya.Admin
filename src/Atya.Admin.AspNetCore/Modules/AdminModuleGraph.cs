@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Atya.Admin.Email;
 
 namespace Atya.Admin.Modules;
 
@@ -18,6 +19,9 @@ internal static partial class AdminModuleGraph
 
     [GeneratedRegex(@"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$", RegexOptions.CultureInvariant)]
     private static partial Regex SettingKey();
+
+    [GeneratedRegex(@"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$", RegexOptions.CultureInvariant)]
+    private static partial Regex EmailTemplateKey();
 
     private static readonly string[] SecretWords =
         ["password", "secret", "token", "apikey", "api-key", "connectionstring", "connection-string", "private-key"];
@@ -190,6 +194,61 @@ internal static partial class AdminModuleGraph
                 throw new AdminConfigurationException(
                     AdminErrorIds.InvalidSettingDefinition,
                     $"Setting '{key}' of module '{moduleId}' is invalid: {problem}");
+            }
+        }
+    }
+
+    /// <summary>ADM0015: checks every declared email template (key format and prefix, duplicates, placeholders).</summary>
+    public static void ValidateEmailTemplates(IReadOnlyList<AdminEmailTemplateInfo> templates)
+    {
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach ((string? moduleId, EmailTemplateDefinition template) in templates)
+        {
+            string owner = moduleId ?? PlatformId;
+            string key = template.Key ?? string.Empty;
+            if (!EmailTemplateKey().IsMatch(key) || !key.StartsWith(owner + ".", StringComparison.Ordinal))
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.InvalidEmailTemplate,
+                    $"{(moduleId is null ? "The platform" : $"Module '{moduleId}'")} declares email template '{key}'. Use lowercase dot-separated segments that start with '{owner}', for example '{owner}.welcome'.");
+            }
+
+            if (!seen.TryAdd(key, owner))
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.InvalidEmailTemplate,
+                    $"Email template '{key}' is declared twice (owners '{seen[key]}' and '{owner}').");
+            }
+
+            var declared = new HashSet<string>(template.Placeholders ?? [], StringComparer.Ordinal);
+            string? automatic = declared.FirstOrDefault(name => EmailPlaceholders.Automatic.Contains(name, StringComparer.Ordinal));
+            if (automatic is not null)
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.InvalidEmailTemplate,
+                    $"Email template '{key}' declares the placeholder '{{{{{automatic}}}}}', which every template gets automatically. Remove it from the declared placeholders.");
+            }
+
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            used.UnionWith(EmailPlaceholders.Find(template.Subject));
+            used.UnionWith(EmailPlaceholders.Find(template.Html));
+            used.UnionWith(EmailPlaceholders.Find(template.Text));
+            used.ExceptWith(EmailPlaceholders.Automatic);
+
+            string? undeclared = used.Where(name => !declared.Contains(name)).Order(StringComparer.Ordinal).FirstOrDefault();
+            if (undeclared is not null)
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.InvalidEmailTemplate,
+                    $"Email template '{key}' uses the placeholder '{{{{{undeclared}}}}}' without declaring it. Add '{undeclared}' to its placeholders.");
+            }
+
+            string? unused = declared.Where(name => !used.Contains(name)).Order(StringComparer.Ordinal).FirstOrDefault();
+            if (unused is not null)
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.InvalidEmailTemplate,
+                    $"Email template '{key}' declares the placeholder '{unused}' but its subject, HTML and text never use '{{{{{unused}}}}}'. Remove it or use it.");
             }
         }
     }

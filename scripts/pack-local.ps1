@@ -28,6 +28,7 @@ $projects = @(
     'Atya.Admin.Access',
     'Atya.Admin.Settings',
     'Atya.Admin.Audit',
+    'Atya.Admin.Email',
     'Atya.Admin.SystemInfo'
 )
 

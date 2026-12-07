@@ -8,6 +8,7 @@
   <ItemGroup>
     <PackageReference Include="AwesomeAssertions" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
@@ -19,6 +20,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Atya.Admin.Access\Atya.Admin.Access.csproj" />
     <ProjectReference Include="..\..\src\Atya.Admin.Audit\Atya.Admin.Audit.csproj" />
+    <ProjectReference Include="..\..\src\Atya.Admin.Email\Atya.Admin.Email.csproj" />
     <ProjectReference Include="..\..\src\Atya.Admin.Settings\Atya.Admin.Settings.csproj" />
   </ItemGroup>
 

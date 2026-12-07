@@ -12,6 +12,7 @@
     <Project Path="src/Atya.Admin.Access/Atya.Admin.Access.csproj" />
     <Project Path="src/Atya.Admin.AspNetCore/Atya.Admin.AspNetCore.csproj" />
     <Project Path="src/Atya.Admin.Audit/Atya.Admin.Audit.csproj" />
+    <Project Path="src/Atya.Admin.Email/Atya.Admin.Email.csproj" />
     <Project Path="src/Atya.Admin.Settings/Atya.Admin.Settings.csproj" />
     <Project Path="src/Atya.Admin.SystemInfo/Atya.Admin.SystemInfo.csproj" />
     <Project Path="src/Atya.Admin.Ui/Atya.Admin.Ui.csproj" />

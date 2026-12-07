@@ -28,8 +28,8 @@ Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 $packageVersion = "0.0.0-local.$Version"
 $feedDir = Join-Path $root 'artifacts/packages'
-$expectedModules = @('system', 'users', 'access', 'settings', 'audit')
-$packages = @('Atya.Admin.AspNetCore', 'Atya.Admin.Ui', 'Atya.Admin.Users', 'Atya.Admin.Access', 'Atya.Admin.Settings', 'Atya.Admin.Audit', 'Atya.Admin.SystemInfo')
+$expectedModules = @('system', 'users', 'access', 'settings', 'audit', 'email')
+$packages = @('Atya.Admin.AspNetCore', 'Atya.Admin.Ui', 'Atya.Admin.Users', 'Atya.Admin.Access', 'Atya.Admin.Settings', 'Atya.Admin.Audit', 'Atya.Admin.Email', 'Atya.Admin.SystemInfo')
 
 $connectionString = $env:ATYA_PROOF_CONNECTION_STRING
 if ([string]::IsNullOrWhiteSpace($connectionString)) { throw 'Set ATYA_PROOF_CONNECTION_STRING to the connection string of an empty PostgreSQL database.' }
