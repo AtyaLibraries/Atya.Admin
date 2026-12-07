@@ -1,0 +1,8 @@
+.audit-mono { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--color-text-secondary); }
+.audit-json { margin: 0; font-family: var(--font-mono); font-size: var(--fs-sm); white-space: pre-wrap; word-break: break-word; }
+.audit-dates { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.audit-dates .ar-field { min-width: 0; }
+.audit-modal { width: min(100%, calc(var(--space-16) * 10)); max-height: 90vh; overflow: auto; }
+.audit-facts { grid-template-columns: 1fr; }
+.audit-facts dd { overflow-wrap: anywhere; }
+.audit-ua { overflow-wrap: anywhere; }
