@@ -55,7 +55,16 @@ public static class AdminServiceCollectionExtensions
         services.TryAddSingleton<Atya.Admin.Email.IAdminEmailSender, Atya.Admin.Email.NoOpAdminEmailSender>(); // the Email module registers the real one first
         services.TryAddSingleton<IAdminSettings, DefaultAdminSettings>(); // the Settings module registers the database-backed one first
 
-        services.AddOptions<AdminOptions>().BindConfiguration(AdminOptions.SectionName);
+        services.AddOptions<AdminOptions>()
+            .BindConfiguration(AdminOptions.SectionName)
+            .Validate(
+                options => string.IsNullOrWhiteSpace(options.PublicBaseUrl) || Email.AdminLinks.TryNormalize(options.PublicBaseUrl, out _),
+                "'Admin:PublicBaseUrl' must be an absolute http or https URL, for example https://admin.example.com.")
+            .ValidateOnStart();
+        services.AddHttpContextAccessor();
+        services.AddSingleton<Email.AdminVerificationThrottle>();
+        services.AddScoped<Email.IAdminAccountEmails, Email.AdminAccountEmails>();
+        services.AddScoped<AdminSignInNotifier>();
         AddDatabase(services, connectionStringName);
         AddIdentity(services);
 
@@ -114,6 +123,10 @@ public static class AdminServiceCollectionExtensions
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
 
+                // Invitation, password reset and email confirmation links each have their own token provider, so their lifetimes differ.
+                options.Tokens.PasswordResetTokenProvider = PasswordResetTokenProvider.Name;
+                options.Tokens.EmailConfirmationTokenProvider = EmailConfirmationTokenProvider.Name;
+
                 // Schema version 3 adds the passkey table (migration AddPasskeys).
                 options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;
             })
@@ -121,7 +134,10 @@ public static class AdminServiceCollectionExtensions
             .AddPasswordValidator<AdminPasswordValidator>()
             .AddEntityFrameworkStores<AdminIdentityDbContext>()
             .AddSignInManager<AdminSignInManager>()
-            .AddDefaultTokenProviders();
+            .AddDefaultTokenProviders()
+            .AddTokenProvider<InvitationTokenProvider>(InvitationTokenProvider.Name)
+            .AddTokenProvider<PasswordResetTokenProvider>(PasswordResetTokenProvider.Name)
+            .AddTokenProvider<EmailConfirmationTokenProvider>(EmailConfirmationTokenProvider.Name);
 
         // The framework's passkey handler, with the relying party's display name set to "Atya Admin".
         services.AddScoped<IPasskeyHandler<AdminUser>>(provider => new AdminPasskeyHandler(new PasskeyHandler<AdminUser>(

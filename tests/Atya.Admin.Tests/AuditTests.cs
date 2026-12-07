@@ -102,9 +102,11 @@ public sealed class AuditPipelineTests
         actions.Should().BeEquivalentTo(
         [
             "auth.login", "auth.login.two-factor", "auth.login.passkey", "auth.login.passkey.options", "auth.logout",
+            "auth.invitation.check", "auth.invitation.accept", "auth.password.forgot", "auth.password.reset", "auth.email.confirm", "account.email.send-verification",
             "account.profile", "account.change-password", "account.sign-out-others",
             "account.two-factor.setup", "account.two-factor.enable", "account.two-factor.disable", "account.two-factor.recovery-codes", "account.two-factor.forget-browser",
             "account.passkeys.creation-options", "account.passkeys.add", "account.passkeys.rename", "account.passkeys.remove",
+            "users.invite", "users.invite.resend", "users.invite.revoke", "users.email.send-verification",
             "users.create", "users.update", "users.delete", "users.disable", "users.enable", "users.reset-password", "users.revoke-sessions", "users.unlock",
             "users.account.update", "users.claims.add", "users.claims.replace", "users.claims.remove", "users.passkeys.remove",
             "access.roles.create", "access.roles.update", "access.roles.delete", "access.roles.duplicate", "access.users.roles.update",
@@ -316,6 +318,57 @@ public sealed partial class AuditTests(PostgresFixture postgres)
         unknownEmail.ActorEmail.Should().Be("nobody@example.test");
         unknownEmail.TargetLabel.Should().Be("nobody@example.test");
         unknownEmail.TargetId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task No_entry_ever_contains_an_invitation_reset_or_confirmation_token_or_link()
+    {
+        string connectionString = await postgres.CreateDatabaseAsync();
+        var sender = new CapturingEmailSender();
+        await using DemoHostFactory factory = CreateHost(connectionString, services =>
+        {
+            services.RemoveAll<Atya.Admin.Email.IAdminEmailSender>();
+            services.AddSingleton<Atya.Admin.Email.IAdminEmailSender>(sender);
+        });
+        using HttpClient admin = await SignInAsync(factory, AdminEmail);
+        using HttpClient anonymous = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+        anonymous.DefaultRequestHeaders.Add("X-Atya-Admin", "1");
+        const string acceptedPassword = "sunrise-over-the-hills-42";
+        const string resetPassword = "reset-link-secret-passphrase-8";
+
+        // Invitation: invite, check, accept.
+        HttpResponseMessage invite = await admin.PostAsJsonAsync(new Uri("/api/admin/users/invite", UriKind.Relative), new InviteUserRequest("newbie@example.test", "Newbie Person", null), Ct);
+        invite.StatusCode.Should().Be(HttpStatusCode.Created);
+        Guid id = (await invite.Content.ReadFromJsonAsync<UserResponse>(Ct))!.Id;
+        Atya.Admin.Email.AdminEmail invitation = sender.Of("admin.invitation").Single();
+        (string userId, string inviteToken) = CapturingEmailSender.Link(invitation);
+        await anonymous.PostAsJsonAsync(new Uri("/api/admin/auth/invitation/check", UriKind.Relative), new InvitationCheckRequest(userId, inviteToken), Ct);
+        (await anonymous.PostAsJsonAsync(new Uri("/api/admin/auth/invitation/accept", UriKind.Relative), new AcceptInvitationRequest(userId, inviteToken, acceptedPassword), Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Password reset: forgot (a known and an unknown address), reset.
+        await anonymous.PostAsJsonAsync(new Uri("/api/admin/auth/password/forgot", UriKind.Relative), new ForgotPasswordRequest("nobody@example.test"), Ct);
+        await anonymous.PostAsJsonAsync(new Uri("/api/admin/auth/password/forgot", UriKind.Relative), new ForgotPasswordRequest("newbie@example.test"), Ct);
+        Atya.Admin.Email.AdminEmail resetMail = sender.Of("admin.password-reset").Single();
+        (string _, string resetToken) = CapturingEmailSender.Link(resetMail);
+        (await anonymous.PostAsJsonAsync(new Uri("/api/admin/auth/password/reset", UriKind.Relative), new ResetPasswordWithTokenRequest(userId, resetToken, resetPassword), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // Email verification: an administrator changes the address, the new address confirms.
+        (await admin.PutAsJsonAsync(new Uri("/api/admin/users/" + id, UriKind.Relative), new UpdateUserRequest("newbie.new@example.test", "Newbie Person"), Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        Atya.Admin.Email.AdminEmail verification = sender.Of("admin.email-verification").Single();
+        (string _, string confirmToken) = CapturingEmailSender.Link(verification);
+        (await anonymous.PostAsJsonAsync(new Uri("/api/admin/auth/email/confirm", UriKind.Relative), new ConfirmEmailRequest(userId, confirmToken), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        foreach (string secret in new[] { inviteToken, resetToken, confirmToken, invitation.Values["link"], resetMail.Values["link"], verification.Values["link"], Uri.EscapeDataString(inviteToken), Uri.EscapeDataString(resetToken), Uri.EscapeDataString(confirmToken), acceptedPassword, resetPassword })
+        {
+            (await CountMatchingAsync(connectionString, secret)).Should().Be(0, "the audit log must never contain a one-time token, link or password");
+        }
+
+        (await CountAsync(connectionString, "action = 'auth.invitation.accept' AND outcome = 'succeeded'")).Should().Be(1);
+        (await CountAsync(connectionString, "action = 'auth.password.reset' AND outcome = 'succeeded'")).Should().Be(1);
+        (await CountAsync(connectionString, "action = 'auth.email.confirm' AND outcome = 'succeeded'")).Should().Be(1);
+        (await CountAsync(connectionString, "action = 'users.invite' AND outcome = 'succeeded'")).Should().Be(1);
+        (await CountAsync(connectionString, "action = 'auth.password.forgot'")).Should().Be(2);
+        (await CountAsync(connectionString, "action = 'auth.password.forgot' AND target_id IS NOT NULL")).Should().Be(1, "only an existing user is recorded as the target");
     }
 
     [Fact]
@@ -644,9 +697,11 @@ public sealed partial class AuditTests(PostgresFixture postgres)
         actions.Should().Contain(
         [
             "auth.login", "auth.login.two-factor", "auth.login.passkey", "auth.login.passkey.options", "auth.logout",
+            "auth.invitation.check", "auth.invitation.accept", "auth.password.forgot", "auth.password.reset", "auth.email.confirm", "account.email.send-verification",
             "account.profile", "account.change-password", "account.sign-out-others",
             "account.two-factor.setup", "account.two-factor.enable", "account.two-factor.disable", "account.two-factor.recovery-codes", "account.two-factor.forget-browser",
             "account.passkeys.creation-options", "account.passkeys.add", "account.passkeys.rename", "account.passkeys.remove",
+            "users.invite", "users.invite.resend", "users.invite.revoke", "users.email.send-verification",
             "users.create", "users.update", "users.delete", "users.disable", "users.enable", "users.reset-password", "users.revoke-sessions", "users.unlock",
             "users.account.update", "users.claims.add", "users.claims.replace", "users.claims.remove", "users.passkeys.remove",
             "access.roles.create", "access.roles.update", "access.roles.delete", "access.roles.duplicate", "access.users.roles.update",

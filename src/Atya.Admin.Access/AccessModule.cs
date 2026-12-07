@@ -29,7 +29,11 @@ public sealed class AccessModule : IAdminModule
     public AdminModuleDescriptor Descriptor { get; } = new(Id, "Access");
 
     /// <inheritdoc />
-    public void ConfigureServices(IServiceCollection services) => ArgumentNullException.ThrowIfNull(services);
+    public void ConfigureServices(IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddScoped<IAdminRoleAssignmentPolicy, AccessRoleAssignmentPolicy>();
+    }
 
     /// <inheritdoc />
     public void Contribute(IAdminContributions contributions)

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
+using Atya.Admin.Email;
 using Atya.Admin.Identity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -30,6 +31,7 @@ internal static class UserPasskeysEndpoints
         ClaimsPrincipal principal,
         UserManager<AdminUser> users,
         IAdminPermissionService permissions,
+        IAdminAccountEmails emails,
         IAdminAuditContext audit)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
@@ -58,7 +60,9 @@ internal static class UserPasskeysEndpoints
             return UsersModule.Failed(removed);
         }
 
-        audit.Change("passkey", PasskeyResponse.From(passkey).Name, null);
+        string passkeyName = PasskeyResponse.From(passkey).Name;
+        audit.Change("passkey", passkeyName, null);
+        await emails.SendPasskeyChangedAlertAsync(user, added: false, passkeyName).ConfigureAwait(false);
         return Results.NoContent();
     }
 }

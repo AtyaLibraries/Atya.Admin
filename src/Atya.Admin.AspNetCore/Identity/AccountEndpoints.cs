@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
+using Atya.Admin.Email;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -29,6 +30,7 @@ internal static class AccountEndpoints
         account.MapPut("/profile", UpdateProfileAsync).Audited("account.profile");
         account.MapPost("/change-password", ChangePasswordAsync).Audited("account.change-password");
         account.MapPost("/sign-out-others", SignOutOthersAsync).Audited("account.sign-out-others");
+        AccountEmailEndpoints.MapAccount(account);
         TwoFactorEndpoints.Map(account);
         PasskeyEndpoints.Map(account);
     }
@@ -76,6 +78,7 @@ internal static class AccountEndpoints
         ClaimsPrincipal principal,
         UserManager<AdminUser> users,
         SignInManager<AdminUser> signIn,
+        IAdminAccountEmails emails,
         IAdminAuditContext audit)
     {
         AdminUser? user = await users.GetUserAsync(principal).ConfigureAwait(false);
@@ -115,6 +118,7 @@ internal static class AccountEndpoints
 
         audit.Note("Password changed by the user"); // never the passwords themselves
         await AdminSession.RefreshAsync(signIn, user, principal).ConfigureAwait(false); // keep this session
+        await emails.SendPasswordChangedAlertAsync(user).ConfigureAwait(false);
         return TypedResults.NoContent();
     }
 

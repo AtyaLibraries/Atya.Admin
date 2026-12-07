@@ -16,6 +16,13 @@ public sealed class AdminOptions
 
     /// <summary>Gets the security settings: session timeouts and the sign-in rate limit.</summary>
     public AdminSecurityOptions Security { get; } = new();
+
+    /// <summary>
+    /// Gets or sets the public base URL of the app, for example <c>https://admin.example.com</c>, used for the links in emails
+    /// (invitations, password reset, email verification). When not set, the scheme and host of the current request are used;
+    /// set it in production so a forged <c>Host</c> header cannot change where the links point.
+    /// </summary>
+    public string? PublicBaseUrl { get; set; }
 }
 
 /// <summary>
@@ -41,6 +48,21 @@ public sealed class AdminSecurityOptions
 
     /// <summary>Gets the passkey settings.</summary>
     public AdminPasskeyOptions Passkeys { get; } = new();
+
+    /// <summary>Gets or sets how long an invitation link works, in hours. Default 72.</summary>
+    public int InvitationLifetimeHours { get; set; } = 72;
+
+    /// <summary>Gets or sets how long a password reset link works, in minutes. Default 60.</summary>
+    public int PasswordResetLifetimeMinutes { get; set; } = 60;
+
+    /// <summary>Gets or sets how long an email verification link works, in hours. Default 24.</summary>
+    public int EmailConfirmationLifetimeHours { get; set; } = 24;
+
+    /// <summary>
+    /// Gets or sets whether a user must confirm their email address before signing in. Default <see langword="false"/>.
+    /// When on, an unconfirmed user who enters the right password is refused and gets a new verification email.
+    /// </summary>
+    public bool RequireConfirmedEmail { get; set; }
 }
 
 /// <summary>
