@@ -7,6 +7,17 @@ export interface CurrentUser {
   displayName: string;
   /** Effective permissions. For hiding UI only: the server enforces every permission itself. */
   permissions: string[];
+  /** Two-factor sign-in is on for this account. */
+  twoFactorEnabled: boolean;
+  /** The server requires this user to set up two-factor or a passkey before anything else. */
+  twoFactorSetupRequired: boolean;
+}
+
+export interface TwoFactorLogin {
+  /** Exactly one of `code` and `recoveryCode`. */
+  code?: string;
+  recoveryCode?: string;
+  rememberBrowser: boolean;
 }
 
 /** Required for everything in the admin except signing in and out. */
@@ -21,7 +32,11 @@ type SessionState =
 
 interface AuthContextValue {
   session: SessionState;
-  login(email: string, password: string, rememberMe: boolean): Promise<void>;
+  /** Resolves `"twoFactor"` when the password was right but a second factor is still needed (no session yet). */
+  login(email: string, password: string, rememberMe: boolean): Promise<"signedIn" | "twoFactor">;
+  loginTwoFactor(body: TwoFactorLogin): Promise<void>;
+  /** Signs in with a WebAuthn assertion produced by the browser (`credential.toJSON()`). */
+  loginPasskey(credential: unknown): Promise<void>;
   logout(): Promise<void>;
   reload(): void;
   /** Replaces the signed-in user, e.g. after a profile change. No-op when nobody is signed in. */
@@ -63,7 +78,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(reload, [reload]);
 
   const login = useCallback(async (email: string, password: string, rememberMe: boolean) => {
-    const user = await api<CurrentUser>("/auth/login", { method: "POST", body: { email, password, rememberMe } });
+    const result = await api<CurrentUser | { twoFactorRequired: true }>("/auth/login", { method: "POST", body: { email, password, rememberMe } });
+    if ("twoFactorRequired" in result && result.twoFactorRequired) {
+      return "twoFactor" as const;
+    }
+    setSession({ status: "authenticated", user: result as CurrentUser });
+    return "signedIn" as const;
+  }, []);
+
+  const loginTwoFactor = useCallback(async (body: TwoFactorLogin) => {
+    const user = await api<CurrentUser>("/auth/login/two-factor", { method: "POST", body });
+    setSession({ status: "authenticated", user });
+  }, []);
+
+  const loginPasskey = useCallback(async (credential: unknown) => {
+    const user = await api<CurrentUser>("/auth/passkey/login", { method: "POST", body: { credential } });
     setSession({ status: "authenticated", user });
   }, []);
 
@@ -76,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession((current) => (current.status === "authenticated" ? { status: "authenticated", user } : current));
   }, []);
 
-  const value = useMemo(() => ({ session, login, logout, reload, setUser }), [session, login, logout, reload, setUser]);
+  const value = useMemo(() => ({ session, login, loginTwoFactor, loginPasskey, logout, reload, setUser }), [session, login, loginTwoFactor, loginPasskey, logout, reload, setUser]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

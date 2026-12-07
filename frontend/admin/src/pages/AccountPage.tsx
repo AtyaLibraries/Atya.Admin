@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../api/client";
+import { PasskeysPanel } from "../account/PasskeysPanel";
+import { TwoFactorPanel } from "../account/TwoFactorPanel";
 import { useAuth, type CurrentUser } from "../auth/AuthContext";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
@@ -129,6 +131,10 @@ export function AccountPage() {
           </div>
         </form>
       </Panel>
+
+      <TwoFactorPanel />
+
+      <PasskeysPanel />
 
       <Panel title="Sessions">
         <div className="ar-stack ar-narrow">

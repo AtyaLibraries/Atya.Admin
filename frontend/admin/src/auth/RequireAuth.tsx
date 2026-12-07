@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
 import { ADMIN_ACCESS, useAuth } from "./AuthContext";
 import { NoAdminAccess } from "./NoAdminAccess";
+import { TwoFactorSetupRequired } from "./TwoFactorSetupRequired";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Spinner } from "../ui/Spinner";
@@ -32,6 +33,9 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     case "anonymous":
       return <Navigate to="/login" replace state={{ from: location.pathname, ended: session.ended === true }} />;
     case "authenticated":
+      if (session.user.twoFactorSetupRequired) {
+        return <TwoFactorSetupRequired />;
+      }
       return session.user.permissions.includes(ADMIN_ACCESS) ? children : <NoAdminAccess />;
   }
 }
