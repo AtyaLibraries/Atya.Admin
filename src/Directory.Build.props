@@ -9,7 +9,8 @@
     <PackageTags>admin;aspnetcore;identity;postgresql</PackageTags>
     <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
     <RepositoryType>git</RepositoryType>
-    <!-- No license expression on purpose: the repository has no LICENSE file yet. Set PackageLicenseExpression once the owner picks one. -->
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Copyright>Copyright (c) 2026 Atya Libraries</Copyright>
   </PropertyGroup>
 
   <ItemGroup>

@@ -125,7 +125,7 @@ pwsh scripts/pack-local.ps1            # version 0.0.0-local.<timestamp>
 pwsh scripts/pack-local.ps1 -Version 3 # version 0.0.0-local.3
 ```
 
-Packages land in `artifacts/packages`; add that folder as a NuGet source (`dotnet nuget add source <path> -n atya-local`). The UI ships inside `Atya.Admin.Ui`; there is no npm package for third-party UI modules yet. The repository has no license file yet, so the packages declare no license.
+Packages land in `artifacts/packages`; add that folder as a NuGet source (`dotnet nuget add source <path> -n atya-local`). The UI ships inside `Atya.Admin.Ui`; there is no npm package for third-party UI modules yet. The packages are MIT-licensed (see [LICENSE](LICENSE)).
 
 ## Production
 
@@ -301,3 +301,7 @@ The Audit module works the same way:
 ```powershell
 dotnet ef migrations add <Name> --project src/Atya.Admin.Audit --startup-project src/Atya.Admin.Audit --context AuditDbContext --output-dir Migrations
 ```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
