@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { ArrowLeft, Ban, CircleCheck, LockOpen, LogOut, Trash2, UserX } from "lucide-react";
+import { ArrowLeft, Ban, CircleCheck, LockOpen, LogOut, Mail, Trash2, UserX } from "lucide-react";
 import { Can } from "../../auth/Can";
 import { useAuth, useCan } from "../../auth/AuthContext";
 import { ApiError } from "../../api/client";
@@ -11,7 +11,7 @@ import { TextField } from "../../ui/Field";
 import { EmptyState, Panel } from "../../ui/Panel";
 import { Spinner } from "../../ui/Spinner";
 import { toFormErrors, type FormErrors } from "../../ui/formErrors";
-import { deleteUser, disableUser, enableUser, getUser, resetUserPassword, revokeUserSessions, unlockUser, updateUser, type User } from "./api";
+import { deleteUser, disableUser, enableUser, getUser, resendInvitation, resetUserPassword, revokeInvitation, revokeUserSessions, sendUserVerification, unlockUser, updateUser, type User } from "./api";
 import { EffectivePermissionsSection } from "../access/EffectivePermissionsSection";
 import { UserRolesSection } from "../access/UserRolesSection";
 import { UserActivitySection } from "../audit/UserActivitySection";
@@ -54,6 +54,9 @@ export function UserDetailsPage() {
   const [newPassword, setNewPassword] = useState("");
   const [resetErrors, setResetErrors] = useState<FormErrors>({ fields: {} });
   const [resetting, setResetting] = useState(false);
+
+  const [mailBusy, setMailBusy] = useState(false);
+  const [confirmRevokeInvite, setConfirmRevokeInvite] = useState(false);
 
   const [rolesVersion, setRolesVersion] = useState(0);
 
@@ -150,6 +153,33 @@ export function UserDetailsPage() {
     } finally {
       setRevoking(false);
       setConfirmRevoke(false);
+    }
+  }
+
+  async function runMail(action: () => Promise<void>, success: string) {
+    setMailBusy(true);
+    setStatusError(null);
+    setNotice(null);
+    try {
+      await action();
+      setNotice(success);
+    } catch (failure) {
+      setStatusError(toFormErrors(failure).general ?? "Something went wrong.");
+    } finally {
+      setMailBusy(false);
+    }
+  }
+
+  async function revokeInvite() {
+    setMailBusy(true);
+    setStatusError(null);
+    try {
+      await revokeInvitation(id);
+      navigate("/users", { replace: true, state: { notice: `Invitation for ${user?.email ?? ""} revoked.` } });
+    } catch (failure) {
+      setStatusError(toFormErrors(failure).general ?? "Something went wrong.");
+      setConfirmRevokeInvite(false);
+      setMailBusy(false);
     }
   }
 
@@ -283,6 +313,12 @@ export function UserDetailsPage() {
             <dt>Created</dt>
             <dd>{dateFormat.format(new Date(user.createdAt))}</dd>
           </div>
+          {user.isInvited && user.invitedAt && (
+            <div>
+              <dt>Invited since</dt>
+              <dd>{dateFormat.format(new Date(user.invitedAt))}</dd>
+            </div>
+          )}
           <div>
             <dt>Last sign-in</dt>
             <dd>{user.lastSignInAt ? dateFormat.format(new Date(user.lastSignInAt)) : <span className="ar-muted">Never</span>}</dd>
@@ -308,6 +344,35 @@ export function UserDetailsPage() {
       )}
 
       <Can permission="users.write">
+        {user.isInvited ? (
+          <Panel title="Invitation">
+            <div className="ar-form ar-narrow">
+              <p>This person has not accepted the invitation yet, so they have no password. Resending sends a new link and invalidates the earlier ones.</p>
+              <div className="ar-form__actions">
+                <Button icon={<Mail />} loading={mailBusy} onClick={() => void runMail(() => resendInvitation(id), "Invitation sent again.")}>
+                  Resend invitation
+                </Button>
+                <Button variant="danger" icon={<Trash2 />} onClick={() => setConfirmRevokeInvite(true)}>
+                  Revoke invitation
+                </Button>
+              </div>
+            </div>
+          </Panel>
+        ) : (
+          user.emailConfirmed !== true && (
+            <Panel title="Email verification">
+              <div className="ar-form ar-narrow">
+                <p>Send {user.email} a link to confirm this address.</p>
+                <div className="ar-form__actions">
+                  <Button icon={<Mail />} loading={mailBusy} onClick={() => void runMail(() => sendUserVerification(id), "Verification email sent.")}>
+                    Send verification email
+                  </Button>
+                </div>
+              </div>
+            </Panel>
+          )
+        )}
+
         <Panel title="Sessions">
           <div className="ar-form ar-narrow">
             <p>Ends every session this user has open, on all devices. They can sign in again.</p>
@@ -404,6 +469,18 @@ export function UserDetailsPage() {
         {currentUserId !== null && currentUserId.toLowerCase() === id.toLowerCase()
           ? "This is your own account: all your sessions, including this one, end and you return to the login page."
           : `${user.displayName} (${user.email}) will be signed out on every device within a minute.`}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={confirmRevokeInvite}
+        title="Revoke this invitation?"
+        confirmLabel="Revoke invitation"
+        tone="danger"
+        loading={mailBusy}
+        onConfirm={() => void revokeInvite()}
+        onCancel={() => setConfirmRevokeInvite(false)}
+      >
+        The invitation link stops working and {user.email} is removed, because they never accepted it. You can invite them again later.
       </ConfirmDialog>
 
       <ConfirmDialog

@@ -13,6 +13,12 @@ export interface User {
   /** ISO 8601; null when the user has never signed in. */
   lastSignInAt: string | null;
   roles: string[];
+  /** Invited and has not accepted yet (no password). */
+  isInvited: boolean;
+  /** ISO 8601; null when not invited. */
+  invitedAt: string | null;
+  /** Not part of the Step 8 contract for this API; when the server sends it, the page hides "Send verification email" for confirmed users. */
+  emailConfirmed?: boolean;
 }
 
 export interface UserPage {
@@ -39,6 +45,12 @@ export interface UserListQuery {
 export interface UserInput {
   email: string;
   displayName: string;
+}
+
+export interface InviteInput {
+  email: string;
+  displayName: string;
+  roleIds?: string[];
 }
 
 const base = "/users";
@@ -135,3 +147,8 @@ export interface UserPasskey {
 
 export const listUserPasskeys = (id: string) => api<UserPasskey[]>(`${userPath(id)}/passkeys`);
 export const removeUserPasskey = (id: string, passkeyId: string) => api<void>(`${userPath(id)}/passkeys/${encodeURIComponent(passkeyId)}`, { method: "DELETE" });
+
+export const inviteUser = (body: InviteInput) => api<User>(`${base}/invite`, { method: "POST", body });
+export const resendInvitation = (id: string) => api<void>(`${userPath(id)}/invite/resend`, { method: "POST" });
+export const revokeInvitation = (id: string) => api<void>(`${userPath(id)}/invite/revoke`, { method: "POST" });
+export const sendUserVerification = (id: string) => api<void>(`${userPath(id)}/email/send-verification`, { method: "POST" });
