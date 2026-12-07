@@ -60,6 +60,7 @@ public sealed class AdminBuilder
         IReadOnlyList<NavigationItem> sortedNavigation = AdminModuleGraph.SortNavigation(navigation);
         AdminModuleGraph.ValidateNavigationPermissions(sortedNavigation, declared);
         AdminModuleGraph.ValidateSettings(settings, declared);
+        AdminModuleGraph.ValidateEmailTemplates(emailTemplates);
 
         return new AdminManifest(ordered, infos, sortedNavigation, declared, settings, emailTemplates);
     }

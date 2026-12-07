@@ -18,7 +18,8 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $contexts = @(
     @{ Schema = 'identity'; Project = 'src/Atya.Admin.AspNetCore'; Context = 'AdminIdentityDbContext' },
     @{ Schema = 'settings'; Project = 'src/Atya.Admin.Settings';   Context = 'SettingsDbContext' },
-    @{ Schema = 'audit';    Project = 'src/Atya.Admin.Audit';      Context = 'AuditDbContext' }
+    @{ Schema = 'audit';    Project = 'src/Atya.Admin.Audit';      Context = 'AuditDbContext' },
+    @{ Schema = 'email';    Project = 'src/Atya.Admin.Email';      Context = 'EmailDbContext' }
 )
 
 Push-Location $root
