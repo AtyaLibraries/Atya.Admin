@@ -62,7 +62,61 @@ Change this file only through the coordinator.
 - New CI job `fresh-app-proof` (needs `build-test`) with a `postgres:17` service; uploads `artifacts/packages` and `artifacts/sql`.
 - README gets a **Quick start for a new project** section (packages, `Program.cs` snippet, user-secrets, first run) — the proof uses it.
 
-## Wave 2 (outline only)
-- 7.3 Two-factor with an authenticator app (#33): enrol on My account (QR + recovery codes), second step at sign-in, admin reset, setting/option to require it for `super-admin`.
-- 7.4 Passkeys (Identity .NET 10): register/list/remove on My account, sign in with a passkey, admin can remove a user's passkeys.
-- 7.5 Playwright end-to-end tests (login, users, roles, settings, audit) + axe accessibility checks, in CI.
+## Wave 2
+
+Three parallel pieces: **auth backend** (7.3 + 7.4 server), **auth UI** (7.3 + 7.4 screens), **end-to-end** (7.5). The e2e suite covers the flows that exist today; two-factor and passkey e2e tests are added after wave 2 merges.
+
+### 7.3 Two-factor sign-in with an authenticator app (#33)
+
+**Sign-in**
+- `POST /auth/login` with a correct password for a user with two-factor on → 200 `{ "twoFactorRequired": true }` and **no** session yet (Identity's two-factor user-id cookie only).
+- `POST /api/admin/auth/login/two-factor` — body `{ code?, recoveryCode?, rememberBrowser }` (exactly one of code / recoveryCode) → 200 `CurrentUserResponse` (full session, with the `atya.signed-in-at` claim). Wrong code → 401 `"The code is not valid."`; no pending two-factor sign-in → 401 `"Sign in with your password first."`; lockout counts failures as usual.
+- The sign-in rate limiter covers both login endpoints. Audit: `auth.login` (password step; `note` "Two-factor code required" when applicable) and `auth.login.two-factor` (note says authenticator or recovery code — never the code).
+- `CurrentUserResponse` gains `twoFactorEnabled: boolean` and `twoFactorSetupRequired: boolean`.
+
+**My account** (signed-in user only, like the other `/account` endpoints; all audited as `account.two-factor.*`, codes never recorded)
+
+| Method | Path | Body | Success |
+|---|---|---|---|
+| GET | `/account/two-factor` | — | `{ enabled, recoveryCodesLeft, browserRemembered }` |
+| POST | `/account/two-factor/setup` | — | `{ sharedKey, authenticatorUri }` — `sharedKey` grouped in blocks of 4, `authenticatorUri` = `otpauth://totp/Atya%20Admin:{email}?secret=…&issuer=Atya%20Admin&digits=6`; resets the key only while two-factor is off |
+| POST | `/account/two-factor/enable` | `{ code }` | `{ recoveryCodes: string[] }` (10) — wrong code → 400 field `code`: `"The code is not valid."` |
+| POST | `/account/two-factor/disable` | `{ currentPassword }` | 204 — wrong password → 400 field `currentPassword`: `"The current password is incorrect."` |
+| POST | `/account/two-factor/recovery-codes` | `{ currentPassword }` | `{ recoveryCodes }` (replaces the old ones) |
+| POST | `/account/two-factor/forget-browser` | — | 204 |
+
+- Enable/disable/new codes update the security stamp and refresh the caller's own session (`AdminSession.RefreshAsync`), so other sessions end.
+
+**Requiring it for super-admins**
+- Option `Admin:Security:RequireTwoFactorForSuperAdmins` (default **false**; README recommends true in production).
+- When true, a `super-admin` member with neither two-factor nor a passkey gets **no permissions** from `IAdminPermissionService` (so every module API and the manifest return 403), `twoFactorSetupRequired: true` in `/auth/me`, and can still use `/auth/*` and `/account/*`.
+- Admin side stays: `PUT /users/{id}/account` can turn two-factor off (already exists, R10 applies).
+
+### 7.4 Passkeys (#55) — ASP.NET Core Identity .NET 10 built-in passkey support
+
+- Identity store schema version 3 (passkeys table) + migration **`AddPasskeys`** in schema `identity`. Relying party: server name from the request host; display name "Atya Admin" (option `Admin:Security:Passkeys:ServerName` optional override).
+- My account (audited `account.passkeys.*`):
+  - `POST /account/passkeys/creation-options` → the WebAuthn creation options JSON (from `SignInManager.MakePasskeyCreationOptionsAsync`).
+  - `POST /account/passkeys` `{ credential, name }` (credential = the browser's JSON) → 201 `{ id, name, createdAt }`; name required, max 64 (default "Passkey").
+  - `GET /account/passkeys` → `[{ id, name, createdAt }]`; `PUT /account/passkeys/{id}` `{ name }`; `DELETE /account/passkeys/{id}` → 204.
+- Sign-in (audited `auth.login.passkey`, rate-limited):
+  - `POST /auth/passkey/request-options` `{ email? }` → request options JSON.
+  - `POST /auth/passkey/login` `{ credential }` → 200 `CurrentUserResponse` (full session with `atya.signed-in-at`); failure → 401 `"The passkey could not be verified."`; disabled user → the existing disabled message.
+  - A passkey sign-in satisfies the super-admin two-factor requirement.
+- Admin (`users.advanced`, R10, audited `users.passkeys.remove`): `GET /users/{id}/passkeys`, `DELETE /users/{id}/passkeys/{passkeyId}`.
+- Use the exact .NET 10 Identity APIs (verify names against the installed packages); if an API differs from this description, follow the framework and report the difference.
+
+### UI for 7.3 + 7.4
+- **Login page**: after the password step, if `twoFactorRequired`, show a code field (6 digits, `autocomplete="one-time-code"`), a "Use a recovery code instead" toggle and "Remember this browser". A **"Sign in with a passkey"** button (hidden when `window.PublicKeyCredential` is missing) using `PublicKeyCredential.parseRequestOptionsFromJSON` / `credential.toJSON()`.
+- **My account → Two-factor sign-in** panel: status; Set up → shows QR code (from `authenticatorUri`) + the shared key + a code field to confirm; then shows the 10 recovery codes once with Copy and Download (.txt); Turn off and New recovery codes ask for the current password; Forget this browser.
+- **My account → Passkeys** panel: list (name, created), Add passkey (asks for a name, runs `navigator.credentials.create` with `parseCreationOptionsFromJSON`), Rename, Remove (ConfirmDialog).
+- **Setup required**: when `twoFactorSetupRequired`, the app shows only a full-page "Set up two-factor sign-in to continue" with the two panels above and Sign out.
+- **User page** (with `users.advanced`): **Passkeys** list with Remove.
+- QR code: one new npm dependency is allowed — `qrcode` (MIT) — render to a `<canvas>` (no inline styles/scripts; CSP stays as is).
+
+### 7.5 End-to-end and accessibility tests (#56)
+- New project `tests/Atya.Admin.E2E` (xUnit v3 like the other tests, `Microsoft.Playwright` + `Deque.AxeCore.Playwright`; use whichever Playwright/xUnit integration works with the repo's xunit.v3 4.x on Microsoft Testing Platform — plain `Microsoft.Playwright` with an own fixture is fine).
+- The fixture starts the demo host on a real Kestrel port (.NET 10 `WebApplicationFactory.UseKestrel()`), PostgreSQL via Testcontainers, the built UI from `src/Atya.Admin.Ui/wwwroot`, chromium headless.
+- Flows: sign in / sign out; Users — search, create, edit, disable/enable; Roles — create with permissions, assign to a user, effective permissions show it; Settings — change and reset with history; Audit log — the actions above appear; session-ended redirect after a 401.
+- Accessibility: run axe on login, home, users list, user page, roles list, role page, settings, audit log, my account — **no serious or critical violations** (report moderate ones in the test output). Fix real violations in the UI as part of this task.
+- Skips cleanly when Docker or browsers are unavailable (like the Postgres tests). CI: new job `e2e` (needs `build-test`) installs chromium (`playwright.ps1 install --with-deps chromium`), runs the suite, uploads traces/screenshots on failure.
