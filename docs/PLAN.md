@@ -13,7 +13,7 @@ Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture p
 | 4. Users module | Done | #5 (#21–#28, #35–#36: users, extras, My account, account internals, claims); merged, CI 127/127; owner verified |
 | 5. Roles & permissions | Done | #6 (#29–#31, extras #37–#41, security rule R10 #43; #32 decided: roles only); merged, CI 155/155; owner verified |
 | 6. Settings | Done | #7 (#44–#48: setting declarations, ADM0011–ADM0013, module databases, schema settings, page, history); merged, CI 206/206; owner verified |
-| 6.5. Audit | In progress | #42 (new, from the 2026-12-07 feature review) |
+| 6.5. Audit | In progress | #42 (#49–#52: audit pipeline, ADM0014, schema audit, log page, user activity, role history); merged, CI 241/241; owner check pending |
 | 7. Hardening | Not started | #8 (+ #33 two-factor, #34 external logins, passkeys) |
 
 Board: https://github.com/orgs/AtyaLibraries/projects/7
