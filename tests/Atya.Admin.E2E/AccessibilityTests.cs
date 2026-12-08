@@ -65,7 +65,7 @@ public sealed class AccessibilityTests(E2EFixture fixture) : BrowserTest(fixture
         await Page.GetByRole(AriaRole.Link, new() { Name = "Edit Invitation", Exact = true }).ClickAsync();
         await Expect(Heading("Invitation")).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Textbox, new() { Name = "HTML body" })).ToBeVisibleAsync();
-        await RunAxeAsync();
+        await RunAxeAsync(excludePreviewFrame: true);
     }
 
     [Fact]
@@ -94,10 +94,14 @@ public sealed class AccessibilityTests(E2EFixture fixture) : BrowserTest(fixture
         await RunAxeAsync();
     }
 
-    private async Task RunAxeAsync()
+    private async Task RunAxeAsync(bool excludePreviewFrame = false)
     {
         await Page.WaitForLoadStateAsync(LoadState.NetworkIdle);
-        AxeResult result = await Page.RunAxe();
+
+        // The email preview is a sandboxed frame without scripts: axe cannot run inside it and would wait for it.
+        AxeResult result = excludePreviewFrame
+            ? await Page.RunAxe(new AxeRunContext { Exclude = [new AxeSelector("iframe[title='Email preview']")] })
+            : await Page.RunAxe();
 
         var blocking = result.Violations.Where(v => v.Impact is "serious" or "critical").ToList();
         foreach (AxeResultItem violation in result.Violations.Where(v => v.Impact is not ("serious" or "critical")))
