@@ -567,7 +567,7 @@ public sealed class SessionTests(PostgresFixture postgres)
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(Ct);
         await using var command = new NpgsqlCommand("select last_seen_at from identity.sessions limit 1", connection);
-        return (DateTimeOffset)(await command.ExecuteScalarAsync(Ct))!;
+        return new DateTimeOffset(DateTime.SpecifyKind((DateTime)(await command.ExecuteScalarAsync(Ct))!, DateTimeKind.Utc));
     }
 
     private static async Task<Guid> InsertAsync(string connectionString, Guid userId, DateTimeOffset createdAt, DateTimeOffset expiresAt, DateTimeOffset? revokedAt)
