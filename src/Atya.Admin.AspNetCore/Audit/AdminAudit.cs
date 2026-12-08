@@ -7,6 +7,12 @@ namespace Atya.Admin.Audit;
 /// <param name="Name">The action name: lowercase and dotted, starting with the module id (or <c>auth.</c> / <c>account.</c> for platform endpoints), for example <c>users.disable</c>.</param>
 public sealed record AdminAuditAction(string Name);
 
+/// <summary>
+/// Endpoint metadata for a POST that changes nothing (for example a preview), so it needs no audit action. Add it with <see cref="AuditEndpointExtensions.NotAudited"/>.
+/// </summary>
+/// <param name="Reason">Why the endpoint is not audited.</param>
+public sealed record AdminAuditExempt(string Reason);
+
 /// <summary>The result of an audited request.</summary>
 public static class AdminAuditOutcome
 {
@@ -114,6 +120,24 @@ public static class AuditEndpointExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
 
         builder.WithMetadata(new AdminAuditAction(action));
+        return builder;
+    }
+
+    /// <summary>
+    /// Marks a POST/PUT/PATCH/DELETE endpoint that changes nothing (a preview or a dry run) so ADM0014 does not require an audit action.
+    /// Never use it for an endpoint that writes anything.
+    /// </summary>
+    /// <typeparam name="TBuilder">The endpoint or group builder.</typeparam>
+    /// <param name="builder">The builder.</param>
+    /// <param name="reason">Why nothing needs recording.</param>
+    /// <returns>The same builder.</returns>
+    public static TBuilder NotAudited<TBuilder>(this TBuilder builder, string reason)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+
+        builder.WithMetadata(new AdminAuditExempt(reason));
         return builder;
     }
 }

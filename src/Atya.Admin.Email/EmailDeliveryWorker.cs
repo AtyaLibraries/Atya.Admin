@@ -53,6 +53,7 @@ internal sealed partial class EmailDeliveryWorker(
     QueuedAdminEmailSender sender,
     IEmailTransport transport,
     EmailRecovery recovery,
+    EmailTemplateStore templates,
     EmailRetryPolicy retry,
     IOptions<EmailOptions> options,
     IAdminSettings settings,
@@ -160,7 +161,8 @@ internal sealed partial class EmailDeliveryWorker(
         MimeMessage message;
         try
         {
-            RenderedEmail rendered = EmailRenderer.Render(email.Template, email.Values, productName, email.ToName ?? email.To);
+            EmailTemplateDefinition effective = email.Draft ?? await templates.ResolveAsync(email.Template, stoppingToken).ConfigureAwait(false);
+            RenderedEmail rendered = EmailRenderer.Render(effective, email.Values, productName, email.ToName ?? email.To);
             message = new MimeMessage();
             message.From.Add(new MailboxAddress(senderName, senderAddress));
             message.To.Add(new MailboxAddress(email.ToName ?? string.Empty, email.To));
