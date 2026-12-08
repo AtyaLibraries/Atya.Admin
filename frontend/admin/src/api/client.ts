@@ -61,7 +61,9 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     throw new ApiError(response.status, problem);
   }
 
-  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+  // 204, and responses like 202 Accepted that deliberately carry no body, have nothing to parse.
+  const text = response.status === 204 ? "" : await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 async function readProblem(response: Response): Promise<ProblemDetails> {
