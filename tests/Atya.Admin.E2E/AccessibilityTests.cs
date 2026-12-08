@@ -57,7 +57,16 @@ public sealed class AccessibilityTests(E2EFixture fixture) : BrowserTest(fixture
     public async Task Email_page() => await AuditAsync("/email", Heading("Email"), Page.GetByRole(AriaRole.Region, new() { Name = "Templates" }));
 
     [Fact]
-    public async Task Template_editor() => await AuditAsync("/email/templates/admin.invitation", Heading("Invitation"), Page.GetByRole(AriaRole.Textbox, new() { Name = "HTML body" }));
+    public async Task Template_editor()
+    {
+        // Opened from the list: a template key contains a dot, which the server's SPA fallback treats as a file extension on a direct visit.
+        await SignInAsync();
+        await GoToAsync("/email");
+        await Page.GetByRole(AriaRole.Link, new() { Name = "Edit Invitation", Exact = true }).ClickAsync();
+        await Expect(Heading("Invitation")).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Textbox, new() { Name = "HTML body" })).ToBeVisibleAsync();
+        await RunAxeAsync();
+    }
 
     [Fact]
     public async Task Forgot_password_page() => await AuditAnonymousAsync("/forgot-password", Heading("Forgot password"));

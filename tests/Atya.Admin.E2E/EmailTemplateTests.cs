@@ -59,15 +59,15 @@ public sealed class EmailTemplateTests(E2EFixture fixture) : BrowserTest(fixture
         await Expect(Heading("Reset password")).ToBeVisibleAsync();
 
         const string newPassword = "Fresh-orchid-77-plateau";
-        await Page.GetByLabel("New password", new() { Exact = true }).FillAsync(newPassword);
-        await Page.GetByLabel("Confirm new password").FillAsync(newPassword);
+        await Textbox("New password").FillAsync(newPassword);
+        await Textbox("Confirm new password").FillAsync(newPassword);
         await Button("Change password").ClickAsync();
         await Expect(Page.GetByText("Your password was changed. Sign in with the new password.")).ToBeVisibleAsync();
 
         // The link works once.
         await Page.GotoAsync(link);
-        await Page.GetByLabel("New password", new() { Exact = true }).FillAsync(newPassword);
-        await Page.GetByLabel("Confirm new password").FillAsync(newPassword);
+        await Textbox("New password").FillAsync(newPassword);
+        await Textbox("Confirm new password").FillAsync(newPassword);
         await Button("Change password").ClickAsync();
         await Expect(Page.GetByText("This link is invalid or has expired.")).ToBeVisibleAsync();
 
