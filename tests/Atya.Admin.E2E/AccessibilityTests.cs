@@ -70,7 +70,7 @@ public sealed class AccessibilityTests(E2EFixture fixture) : BrowserTest(fixture
     public async Task Forgot_password_page() => await AuditAnonymousAsync("/forgot-password", Heading("Forgot password"));
 
     [Fact]
-    public async Task My_account() => await AuditAsync("/account", Heading("My account"), Page.GetByRole(AriaRole.Region, new() { Name = "Sessions" }));
+    public async Task My_account() => await AuditAsync("/account", Heading("My account"), Page.GetByRole(AriaRole.Table, new() { Name = "Active sessions" }));
 
     private async Task AuditAnonymousAsync(string path, ILocator ready)
     {

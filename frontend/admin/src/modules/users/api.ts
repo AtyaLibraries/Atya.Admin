@@ -1,4 +1,5 @@
 import { api } from "../../api/client";
+import type { SessionInfo } from "../../account/SessionsTable";
 
 export interface User {
   id: string;
@@ -147,6 +148,9 @@ export interface UserPasskey {
 
 export const listUserPasskeys = (id: string) => api<UserPasskey[]>(`${userPath(id)}/passkeys`);
 export const removeUserPasskey = (id: string, passkeyId: string) => api<void>(`${userPath(id)}/passkeys/${encodeURIComponent(passkeyId)}`, { method: "DELETE" });
+
+export const listUserSessions = (id: string) => api<SessionInfo[]>(`${userPath(id)}/sessions`);
+export const revokeUserSession = (id: string, sessionId: string) => api<void>(`${userPath(id)}/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
 
 export const inviteUser = (body: InviteInput) => api<User>(`${base}/invite`, { method: "POST", body });
 export const resendInvitation = (id: string) => api<void>(`${userPath(id)}/invite/resend`, { method: "POST" });

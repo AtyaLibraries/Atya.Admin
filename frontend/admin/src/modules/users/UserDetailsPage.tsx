@@ -17,6 +17,7 @@ import { UserRolesSection } from "../access/UserRolesSection";
 import { UserActivitySection } from "../audit/UserActivitySection";
 import { UserAccountSection } from "./UserAccountSection";
 import { UserPasskeysSection } from "./UserPasskeysSection";
+import { UserSessionsSection } from "./UserSessionsSection";
 import { UserClaimsSection } from "./UserClaimsSection";
 import { UserStatusBadge } from "./UserStatusBadge";
 
@@ -414,6 +415,7 @@ export function UserDetailsPage() {
       {canAdvanced && (
         <>
           <UserAccountSection userId={id} onSaved={load} />
+          <UserSessionsSection userId={id} />
           <UserPasskeysSection userId={id} />
           <UserClaimsSection userId={id} />
         </>
