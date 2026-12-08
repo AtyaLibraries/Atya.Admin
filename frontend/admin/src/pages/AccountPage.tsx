@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Mail } from "lucide-react";
 import { api } from "../api/client";
+import { SessionsTable, type SessionInfo } from "../account/SessionsTable";
 import { PasskeysPanel } from "../account/PasskeysPanel";
 import { TwoFactorPanel } from "../account/TwoFactorPanel";
 import { useAuth, type CurrentUser } from "../auth/AuthContext";
@@ -10,6 +11,7 @@ import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { TextField } from "../ui/Field";
 import { Panel } from "../ui/Panel";
+import { Spinner } from "../ui/Spinner";
 import { toFormErrors, type FormErrors } from "../ui/formErrors";
 
 const noErrors: FormErrors = { fields: {} };
@@ -37,7 +39,42 @@ export function AccountPage() {
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
-  const [sessionsNotice, setSessionsNotice] = useState(false);
+  const [sessionsNotice, setSessionsNotice] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<SessionInfo[] | null>(null);
+  const [sessionsLoadError, setSessionsLoadError] = useState<string | null>(null);
+  const [endingSession, setEndingSession] = useState<SessionInfo | null>(null);
+
+  const loadSessions = useCallback(async () => {
+    try {
+      setSessions(await api<SessionInfo[]>("/account/sessions"));
+      setSessionsLoadError(null);
+    } catch (failure) {
+      setSessionsLoadError(failure instanceof Error ? failure.message : "Unknown error");
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSessions();
+  }, [loadSessions]);
+
+  async function signOutOne() {
+    if (!endingSession) {
+      return;
+    }
+    setSigningOut(true);
+    setSessionsError(null);
+    setSessionsNotice(null);
+    try {
+      await api<void>(`/account/sessions/${encodeURIComponent(endingSession.id)}`, { method: "DELETE" });
+      setSessionsNotice(`Signed out ${endingSession.browser}.`);
+      await loadSessions();
+    } catch (failure) {
+      setSessionsError(toFormErrors(failure).general ?? "Something went wrong.");
+    } finally {
+      setSigningOut(false);
+      setEndingSession(null);
+    }
+  }
 
   async function saveProfile(event: FormEvent) {
     event.preventDefault();
@@ -95,10 +132,11 @@ export function AccountPage() {
   async function signOutOthers() {
     setSigningOut(true);
     setSessionsError(null);
-    setSessionsNotice(false);
+    setSessionsNotice(null);
     try {
       await api<void>("/account/sign-out-others", { method: "POST" });
-      setSessionsNotice(true);
+      setSessionsNotice("All other devices were signed out. This one stays signed in.");
+      await loadSessions();
     } catch (failure) {
       setSessionsError(toFormErrors(failure).general ?? "Something went wrong.");
     } finally {
@@ -178,27 +216,55 @@ export function AccountPage() {
 
       <PasskeysPanel />
 
-      <Panel title="Sessions">
-        <div className="ar-stack ar-narrow">
-          {sessionsNotice && <Alert tone="success">Your other sessions were signed out. This one stays signed in.</Alert>}
-          {sessionsError && <Alert tone="error" title="Could not sign out other sessions">{sessionsError}</Alert>}
-          <p>Signed in on another browser or device? End all sessions except this one.</p>
-          <div>
-            <Button onClick={() => setConfirmSignOut(true)}>Sign out other sessions</Button>
-          </div>
+      <Panel title="Where you're signed in">
+        <div className="ar-stack">
+          {sessionsNotice && <Alert tone="success">{sessionsNotice}</Alert>}
+          {sessionsError && <Alert tone="error" title="Could not sign out">{sessionsError}</Alert>}
+          {sessionsLoadError ? (
+            <>
+              <Alert tone="error" title="Could not load your sessions">{sessionsLoadError}</Alert>
+              <div>
+                <Button onClick={() => void loadSessions()}>Try again</Button>
+              </div>
+            </>
+          ) : !sessions ? (
+            <Spinner label="Loading sessions" />
+          ) : (
+            <>
+              <SessionsTable sessions={sessions} label="Active sessions" emptyText="No other active sessions." onSignOut={setEndingSession} />
+              {sessions.length > 0 && sessions.every((item) => item.isCurrent) && <p className="ar-muted">No other active sessions.</p>}
+              <div>
+                <Button disabled={!sessions.some((item) => !item.isCurrent)} onClick={() => setConfirmSignOut(true)}>
+                  Sign out all other devices
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       </Panel>
 
       <ConfirmDialog
         open={confirmSignOut}
-        title="Sign out other sessions?"
-        confirmLabel="Sign out other sessions"
+        title="Sign out all other devices?"
+        confirmLabel="Sign out all other devices"
         tone="danger"
         loading={signingOut}
         onConfirm={() => void signOutOthers()}
         onCancel={() => setConfirmSignOut(false)}
       >
-        Every other browser or device signed in as you is signed out within a minute. This session stays signed in.
+        Every other browser or device signed in as you is signed out on its next request. This session stays signed in.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={endingSession !== null}
+        title="Sign out this device?"
+        confirmLabel="Sign out"
+        tone="danger"
+        loading={signingOut}
+        onConfirm={() => void signOutOne()}
+        onCancel={() => setEndingSession(null)}
+      >
+        {endingSession && `${endingSession.browser}${endingSession.ip ? ` (${endingSession.ip})` : ""} is signed out on its next request.`}
       </ConfirmDialog>
     </div>
   );
