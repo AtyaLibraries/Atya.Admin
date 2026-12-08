@@ -112,7 +112,7 @@ public sealed class AuditPipelineTests
             "users.account.update", "users.claims.add", "users.claims.replace", "users.claims.remove", "users.passkeys.remove",
             "access.roles.create", "access.roles.update", "access.roles.delete", "access.roles.duplicate", "access.users.roles.update",
             "settings.update", "settings.reset",
-            "email.test",
+            "email.test", "email.templates.update", "email.templates.reset", "email.templates.test",
         ]);
         AuditEndpoints.ActionNames(endpoints).Should().Equal(actions.Order(StringComparer.Ordinal));
         app.Services.GetRequiredService<IAdminAuditLog>().Should().BeOfType<DatabaseAdminAuditLog>();

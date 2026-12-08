@@ -444,7 +444,8 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
         using JsonDocument templates = JsonDocument.Parse(templatesJson);
         JsonElement[] list = templates.RootElement.EnumerateArray().ToArray();
         JsonElement test = list.Single(t => t.GetProperty("key").GetString() == "email.test");
-        test.EnumerateObject().Select(p => p.Name).Should().Equal("key", "moduleId", "displayName", "subject", "placeholders");
+        test.EnumerateObject().Select(p => p.Name).Should().Equal("key", "moduleId", "displayName", "subject", "placeholders", "isCustomized", "version", "updatedAt", "updatedBy");
+        test.GetProperty("isCustomized").GetBoolean().Should().BeFalse();
         test.GetProperty("moduleId").GetString().Should().Be("email");
         test.GetProperty("displayName").GetString().Should().Be("Test email");
         test.GetProperty("subject").GetString().Should().Be("Test email from {{productName}}");

@@ -38,12 +38,60 @@ internal sealed class EmailDeliveryRow
     public string? TraceId { get; set; }
 }
 
-/// <summary>The Email module's table, stored in the <c>email</c> schema.</summary>
+/// <summary>A customised email template (one row per template key). Overrides the declared default.</summary>
+internal sealed class TemplateOverrideRow
+{
+    public string Key { get; set; } = string.Empty;
+
+    public string Subject { get; set; } = string.Empty;
+
+    public string Html { get; set; } = string.Empty;
+
+    public string Text { get; set; } = string.Empty;
+
+    public int Version { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public Guid UpdatedById { get; set; }
+
+    public string UpdatedByEmail { get; set; } = string.Empty;
+}
+
+/// <summary>One saved version of a customised template, or the version a reset removed (<see cref="Action"/> <c>reset</c>).</summary>
+internal sealed class TemplateVersionRow
+{
+    public long Id { get; set; }
+
+    public string Key { get; set; } = string.Empty;
+
+    public int Version { get; set; }
+
+    public string Subject { get; set; } = string.Empty;
+
+    public string Html { get; set; } = string.Empty;
+
+    public string Text { get; set; } = string.Empty;
+
+    public string Action { get; set; } = string.Empty;
+
+    public DateTimeOffset ChangedAt { get; set; }
+
+    public Guid ChangedById { get; set; }
+
+    public string ChangedByEmail { get; set; } = string.Empty;
+}
+
+/// <summary>The Email module's tables, stored in the <c>email</c> schema.</summary>
 internal sealed class EmailDbContext(DbContextOptions<EmailDbContext> options) : DbContext(options)
 {
     public const string Schema = "email";
 
     public DbSet<EmailDeliveryRow> Deliveries => Set<EmailDeliveryRow>();
+
+    public DbSet<TemplateOverrideRow> Overrides => Set<TemplateOverrideRow>();
+
+    public DbSet<TemplateVersionRow> Versions => Set<TemplateVersionRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -64,6 +112,37 @@ internal sealed class EmailDbContext(DbContextOptions<EmailDbContext> options) :
             entity.Property(row => row.SentAt).HasColumnName("sent_at");
             entity.Property(row => row.TraceId).HasColumnName("trace_id");
             entity.HasIndex(row => row.CreatedAt).HasDatabaseName("ix_deliveries_created_at");
+        });
+
+        modelBuilder.Entity<TemplateOverrideRow>(entity =>
+        {
+            entity.ToTable("template_overrides");
+            entity.HasKey(row => row.Key);
+            entity.Property(row => row.Key).HasColumnName("key");
+            entity.Property(row => row.Subject).HasColumnName("subject");
+            entity.Property(row => row.Html).HasColumnName("html");
+            entity.Property(row => row.Text).HasColumnName("text");
+            entity.Property(row => row.Version).HasColumnName("version");
+            entity.Property(row => row.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(row => row.UpdatedById).HasColumnName("updated_by_id");
+            entity.Property(row => row.UpdatedByEmail).HasColumnName("updated_by_email");
+        });
+
+        modelBuilder.Entity<TemplateVersionRow>(entity =>
+        {
+            entity.ToTable("template_versions");
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(row => row.Key).HasColumnName("key");
+            entity.Property(row => row.Version).HasColumnName("version");
+            entity.Property(row => row.Subject).HasColumnName("subject");
+            entity.Property(row => row.Html).HasColumnName("html");
+            entity.Property(row => row.Text).HasColumnName("text");
+            entity.Property(row => row.Action).HasColumnName("action");
+            entity.Property(row => row.ChangedAt).HasColumnName("changed_at");
+            entity.Property(row => row.ChangedById).HasColumnName("changed_by_id");
+            entity.Property(row => row.ChangedByEmail).HasColumnName("changed_by_email");
+            entity.HasIndex(row => row.Key).HasDatabaseName("ix_template_versions_key");
         });
     }
 }

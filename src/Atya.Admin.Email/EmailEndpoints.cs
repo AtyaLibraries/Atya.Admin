@@ -102,16 +102,6 @@ internal static class EmailEndpoints
             totalPages));
     }
 
-    internal static IResult Templates(IAdminManifest manifest) =>
-        Results.Ok(manifest.EmailTemplates
-            .Select(info => new EmailTemplateResponse(
-                info.Definition.Key,
-                info.ModuleId ?? "admin",
-                info.Definition.DisplayName,
-                info.Definition.Subject,
-                info.Definition.Placeholders.ToList()))
-            .ToList());
-
     internal static async Task<IResult> TestAsync(
         TestEmailRequest request,
         QueuedAdminEmailSender sender,
