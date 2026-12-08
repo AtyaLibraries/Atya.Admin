@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Atya.Admin.Email;
 
 /// <summary>An email waiting for the worker. Lives in memory only; the values are never written anywhere.</summary>
-internal sealed record QueuedEmail(long DeliveryId, EmailTemplateDefinition Template, string To, string? ToName, IReadOnlyDictionary<string, string> Values);
+internal sealed record QueuedEmail(long DeliveryId, EmailTemplateDefinition Template, string To, string? ToName, IReadOnlyDictionary<string, string> Values, EmailTemplateDefinition? Draft = null);
 
 /// <summary>
 /// The Email module's <see cref="IAdminEmailSender"/>: validates the email, writes a delivery row and queues the message for the background worker.
@@ -37,7 +37,7 @@ internal sealed partial class QueuedAdminEmailSender(
         EmailTemplateDefinition template = Validate(email);
         try
         {
-            await EnqueueAsync(email, template, cancellationToken).ConfigureAwait(false);
+            await EnqueueAsync(email, template, null, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -51,7 +51,15 @@ internal sealed partial class QueuedAdminEmailSender(
     /// <param name="cancellationToken">Cancels queueing.</param>
     /// <returns>The delivery id.</returns>
     public Task<long> EnqueueAsync(AdminEmail email, CancellationToken cancellationToken) =>
-        EnqueueAsync(email, Validate(email), cancellationToken);
+        EnqueueAsync(email, Validate(email), null, cancellationToken);
+
+    /// <summary>Queues an email rendered from an unsaved draft of its template (the template editor's test send).</summary>
+    /// <param name="email">The email; its template key must be declared.</param>
+    /// <param name="draft">The draft subject, HTML and text.</param>
+    /// <param name="cancellationToken">Cancels queueing.</param>
+    /// <returns>The delivery id.</returns>
+    public Task<long> EnqueueDraftAsync(AdminEmail email, EmailTemplateDefinition draft, CancellationToken cancellationToken) =>
+        EnqueueAsync(email, Validate(email), draft, cancellationToken);
 
     private EmailTemplateDefinition Validate(AdminEmail email)
     {
@@ -72,7 +80,7 @@ internal sealed partial class QueuedAdminEmailSender(
         return template;
     }
 
-    private async Task<long> EnqueueAsync(AdminEmail email, EmailTemplateDefinition template, CancellationToken cancellationToken)
+    private async Task<long> EnqueueAsync(AdminEmail email, EmailTemplateDefinition template, EmailTemplateDefinition? draft, CancellationToken cancellationToken)
     {
         bool configured = IsEnabled;
         bool switchedOn = await settings.GetAsync<bool>(EmailModule.DeliveryEnabledSetting, cancellationToken).ConfigureAwait(false);
@@ -105,7 +113,7 @@ internal sealed partial class QueuedAdminEmailSender(
         }
 
         var values = new Dictionary<string, string>(email.Values ?? new Dictionary<string, string>(), StringComparer.Ordinal);
-        queue.Writer.TryWrite(new QueuedEmail(row.Id, template, row.ToAddress, email.ToName, values));
+        queue.Writer.TryWrite(new QueuedEmail(row.Id, template, row.ToAddress, email.ToName, values, draft));
         return row.Id;
     }
 

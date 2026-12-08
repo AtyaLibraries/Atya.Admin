@@ -55,6 +55,9 @@ public static class AdminServiceCollectionExtensions
         services.TryAddSingleton<Atya.Admin.Email.IAdminEmailSender, Atya.Admin.Email.NoOpAdminEmailSender>(); // the Email module registers the real one first
         services.TryAddSingleton<IAdminSettings, DefaultAdminSettings>(); // the Settings module registers the database-backed one first
 
+        // Client routes may contain dots (template keys); see AdminUiRouteConstraint.
+        services.Configure<Microsoft.AspNetCore.Routing.RouteOptions>(options => options.SetParameterPolicy<AdminUiRouteConstraint>(AdminUiRouteConstraint.Name));
+
         services.AddOptions<AdminOptions>()
             .BindConfiguration(AdminOptions.SectionName)
             .Validate(

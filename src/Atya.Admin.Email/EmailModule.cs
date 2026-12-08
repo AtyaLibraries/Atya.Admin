@@ -24,6 +24,9 @@ public sealed class EmailModule : IAdminModule
     /// <summary>Send test emails.</summary>
     public const string WritePermission = "email.write";
 
+    /// <summary>Customise email templates.</summary>
+    public const string TemplatesWritePermission = "email.templates.write";
+
     /// <summary>Setting: the From address.</summary>
     public const string SenderAddressSetting = "email.sender.address";
 
@@ -59,6 +62,8 @@ public sealed class EmailModule : IAdminModule
         services.AddSingleton<EmailRecovery>();
         services.TryAddSingleton(EmailRetryPolicy.Default);
         services.TryAddSingleton<IEmailTransport, MailKitEmailTransport>();
+        services.AddSingleton<EmailTemplateStore>();
+        services.AddSingleton<PreviewStore>();
         services.AddSingleton<QueuedAdminEmailSender>();
         services.Replace(ServiceDescriptor.Singleton<IAdminEmailSender>(provider => provider.GetRequiredService<QueuedAdminEmailSender>()));
         services.AddHostedService<EmailDeliveryWorker>();
@@ -71,6 +76,7 @@ public sealed class EmailModule : IAdminModule
         ArgumentNullException.ThrowIfNull(contributions);
         contributions.Permission(new PermissionDefinition(ReadPermission, "View email delivery"));
         contributions.Permission(new PermissionDefinition(WritePermission, "Send test emails", IsDangerous: true));
+        contributions.Permission(new PermissionDefinition(TemplatesWritePermission, "Edit email templates", IsDangerous: true));
 
         contributions.Setting(new SettingDefinition(
             SenderAddressSetting,
@@ -142,7 +148,15 @@ public sealed class EmailModule : IAdminModule
         ArgumentNullException.ThrowIfNull(group);
         group.MapGet("/status", EmailEndpoints.StatusAsync).RequirePermission(ReadPermission);
         group.MapGet("/deliveries", EmailEndpoints.ListDeliveriesAsync).RequirePermission(ReadPermission);
-        group.MapGet("/templates", EmailEndpoints.Templates).RequirePermission(ReadPermission);
+        group.MapGet("/templates", EmailTemplateEndpoints.ListAsync).RequirePermission(ReadPermission);
+        group.MapGet("/templates/preview/{previewId}", EmailTemplateEndpoints.PreviewDocument).RequirePermission(ReadPermission);
+        group.MapGet("/templates/{key}", EmailTemplateEndpoints.GetAsync).RequirePermission(ReadPermission);
+        group.MapPut("/templates/{key}", EmailTemplateEndpoints.SaveAsync).RequirePermission(TemplatesWritePermission).Audited("email.templates.update");
+        group.MapPost("/templates/{key}/reset", EmailTemplateEndpoints.ResetAsync).RequirePermission(TemplatesWritePermission).Audited("email.templates.reset");
+        group.MapPost("/templates/{key}/preview", EmailTemplateEndpoints.PreviewAsync).RequirePermission(ReadPermission).NotAudited("A preview renders a draft and changes nothing.");
+        group.MapPost("/templates/{key}/test", EmailTemplateEndpoints.TestAsync).RequirePermission(TemplatesWritePermission).Audited("email.templates.test");
+        group.MapGet("/templates/{key}/versions", EmailTemplateEndpoints.VersionsAsync).RequirePermission(ReadPermission);
+        group.MapGet("/templates/{key}/versions/{version:int}", EmailTemplateEndpoints.VersionAsync).RequirePermission(ReadPermission);
         group.MapPost("/test", EmailEndpoints.TestAsync).RequirePermission(WritePermission).Audited("email.test");
     }
 }

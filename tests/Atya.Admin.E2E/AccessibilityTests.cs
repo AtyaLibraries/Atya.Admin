@@ -54,6 +54,22 @@ public sealed class AccessibilityTests(E2EFixture fixture) : BrowserTest(fixture
     public async Task Audit_log() => await AuditAsync("/audit", Heading("Audit log"), Page.GetByRole(AriaRole.Table, new() { Name = "Audit log" }));
 
     [Fact]
+    public async Task Email_page() => await AuditAsync("/email", Heading("Email"), Page.GetByRole(AriaRole.Region, new() { Name = "Templates" }));
+
+    [Fact]
+    public async Task Template_editor()
+    {
+        await SignInAsync();
+        await GoToAsync("/email/templates/admin.invitation");
+        await Expect(Heading("Invitation")).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Textbox, new() { Name = "HTML body" })).ToBeVisibleAsync();
+        await RunAxeAsync(excludePreviewFrame: true);
+    }
+
+    [Fact]
+    public async Task Forgot_password_page() => await AuditAnonymousAsync("/forgot-password", Heading("Forgot password"));
+
+    [Fact]
     public async Task My_account() => await AuditAsync("/account", Heading("My account"), Page.GetByRole(AriaRole.Region, new() { Name = "Sessions" }));
 
     private async Task AuditAnonymousAsync(string path, ILocator ready)
@@ -76,10 +92,14 @@ public sealed class AccessibilityTests(E2EFixture fixture) : BrowserTest(fixture
         await RunAxeAsync();
     }
 
-    private async Task RunAxeAsync()
+    private async Task RunAxeAsync(bool excludePreviewFrame = false)
     {
         await Page.WaitForLoadStateAsync(LoadState.NetworkIdle);
-        AxeResult result = await Page.RunAxe();
+
+        // The email preview is a sandboxed frame without scripts: axe cannot run inside it and would wait for it.
+        AxeResult result = excludePreviewFrame
+            ? await Page.RunAxe(new AxeRunContext { Exclude = [new AxeSelector("iframe[title='Email preview']")] })
+            : await Page.RunAxe();
 
         var blocking = result.Violations.Where(v => v.Impact is "serious" or "critical").ToList();
         foreach (AxeResultItem violation in result.Violations.Where(v => v.Impact is not ("serious" or "critical")))

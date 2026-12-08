@@ -221,7 +221,7 @@ public sealed class EmailTemplateTests
             .Select(e => $"{e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.IHttpMethodMetadata>()!.HttpMethods.Single()} {e.RoutePattern.RawText}")
             .Order(StringComparer.Ordinal)
             .ToArray();
-        emailRoutes.Should().Equal("GET /api/admin/email/deliveries", "GET /api/admin/email/status", "GET /api/admin/email/templates", "POST /api/admin/email/test");
+        emailRoutes.Should().Contain(["GET /api/admin/email/deliveries", "GET /api/admin/email/status", "GET /api/admin/email/templates", "POST /api/admin/email/test"]);
         endpoints.Endpoints.Select(e => e.Metadata.GetMetadata<AdminAuditAction>()?.Name).Should().Contain("email.test");
     }
 

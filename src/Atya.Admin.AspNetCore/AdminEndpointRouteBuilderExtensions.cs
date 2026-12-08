@@ -54,7 +54,7 @@ public static class AdminEndpointRouteBuilderExtensions
         }
 
         // UI files come from the Atya.Admin.Ui static web assets (served by MapStaticAssets in the host).
-        endpoints.MapFallbackToFile($"{UiPath}/{{*path:nonfile}}", "admin/index.html");
+        endpoints.MapFallbackToFile($"{UiPath}/{{*path:{AdminUiRouteConstraint.Name}}}", "admin/index.html");
 
         return endpoints;
     }

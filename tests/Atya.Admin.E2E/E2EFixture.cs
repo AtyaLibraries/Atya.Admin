@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http.Features;
+using Atya.Admin.Email;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
@@ -21,6 +23,7 @@ public sealed class E2EFixture : IAsyncLifetime
     public const string AdminEmail = "e2e-admin@example.com";
     public const string AdminPassword = "violet-harbor-lantern-42"; // must not contain the email local part (password rules)
 
+    private readonly CapturingEmailSender emails = new();
     private PostgreSqlContainer? container;
     private DemoHostServer? host;
     private IPlaywright? playwright;
@@ -28,6 +31,9 @@ public sealed class E2EFixture : IAsyncLifetime
 
     /// <summary>Why the tests cannot run here, or null when they can.</summary>
     public string? UnavailableReason { get; private set; }
+
+    /// <summary>The emails the demo host would have sent (the sender is replaced, nothing is delivered).</summary>
+    public CapturingEmailSender Emails => emails;
 
     /// <summary>Base address of the running demo host, without a trailing slash.</summary>
     public string BaseUrl { get; private set; } = string.Empty;
@@ -78,7 +84,7 @@ public sealed class E2EFixture : IAsyncLifetime
         }
 
         string connectionString = new NpgsqlConnectionStringBuilder(container.GetConnectionString()) { Database = database }.ConnectionString;
-        host = new DemoHostServer(connectionString);
+        host = new DemoHostServer(connectionString, emails);
         BaseUrl = host.Start();
     }
 
@@ -132,7 +138,7 @@ public sealed class E2EFixture : IAsyncLifetime
     }
 
     /// <summary>The demo host on a real Kestrel port, so a browser can reach it.</summary>
-    private sealed class DemoHostServer(string connectionString) : WebApplicationFactory<Program>
+    private sealed class DemoHostServer(string connectionString, CapturingEmailSender emails) : WebApplicationFactory<Program>
     {
         public string Start()
         {
@@ -158,6 +164,7 @@ public sealed class E2EFixture : IAsyncLifetime
 
             builder.UseEnvironment("Development");
             builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(values));
+            builder.ConfigureTestServices(services => services.AddSingleton<IAdminEmailSender>(emails));
         }
     }
 }

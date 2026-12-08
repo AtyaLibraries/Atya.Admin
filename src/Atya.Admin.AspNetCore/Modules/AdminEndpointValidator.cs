@@ -71,7 +71,7 @@ internal static partial class AdminEndpointValidator
         IEnumerable<string> methods = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["*"];
         bool changesState = methods.Any(m => !HttpMethods.IsGet(m) && !HttpMethods.IsHead(m) && !HttpMethods.IsOptions(m));
 
-        if (changesState && endpoint.Metadata.GetMetadata<AdminAuditAction>() is null)
+        if (changesState && endpoint.Metadata.GetMetadata<AdminAuditAction>() is null && endpoint.Metadata.GetMetadata<AdminAuditExempt>() is null)
         {
             throw new AdminConfigurationException(
                 AdminErrorIds.UnauditedEndpoint,

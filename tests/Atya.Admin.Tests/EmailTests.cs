@@ -62,7 +62,7 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
         List<string> indexes = await QueryStringsAsync(connectionString, "SELECT indexname FROM pg_indexes WHERE schemaname = 'email' AND tablename = 'deliveries' AND indexname NOT LIKE 'PK_%' ORDER BY indexname");
         List<string> columns = await QueryStringsAsync(connectionString, "SELECT column_name || ':' || data_type FROM information_schema.columns WHERE table_schema = 'email' AND table_name = 'deliveries' ORDER BY ordinal_position");
 
-        tables.Should().BeEquivalentTo("__ef_migrations_history", "deliveries");
+        tables.Should().BeEquivalentTo("__ef_migrations_history", "deliveries", "template_overrides", "template_versions");
         indexes.Should().Equal("ix_deliveries_created_at");
         columns.Should().Equal(
             "id:bigint",
@@ -444,7 +444,8 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
         using JsonDocument templates = JsonDocument.Parse(templatesJson);
         JsonElement[] list = templates.RootElement.EnumerateArray().ToArray();
         JsonElement test = list.Single(t => t.GetProperty("key").GetString() == "email.test");
-        test.EnumerateObject().Select(p => p.Name).Should().Equal("key", "moduleId", "displayName", "subject", "placeholders");
+        test.EnumerateObject().Select(p => p.Name).Should().Equal("key", "moduleId", "displayName", "subject", "placeholders", "isCustomized", "version", "updatedAt", "updatedBy");
+        test.GetProperty("isCustomized").GetBoolean().Should().BeFalse();
         test.GetProperty("moduleId").GetString().Should().Be("email");
         test.GetProperty("displayName").GetString().Should().Be("Test email");
         test.GetProperty("subject").GetString().Should().Be("Test email from {{productName}}");
