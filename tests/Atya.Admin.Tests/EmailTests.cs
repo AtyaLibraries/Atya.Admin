@@ -62,7 +62,7 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
         List<string> indexes = await QueryStringsAsync(connectionString, "SELECT indexname FROM pg_indexes WHERE schemaname = 'email' AND tablename = 'deliveries' AND indexname NOT LIKE 'PK_%' ORDER BY indexname");
         List<string> columns = await QueryStringsAsync(connectionString, "SELECT column_name || ':' || data_type FROM information_schema.columns WHERE table_schema = 'email' AND table_name = 'deliveries' ORDER BY ordinal_position");
 
-        tables.Should().BeEquivalentTo("__ef_migrations_history", "deliveries");
+        tables.Should().BeEquivalentTo("__ef_migrations_history", "deliveries", "template_overrides", "template_versions");
         indexes.Should().Equal("ix_deliveries_created_at");
         columns.Should().Equal(
             "id:bigint",
