@@ -319,6 +319,7 @@ public sealed class SessionTests(PostgresFixture postgres)
         await using DemoHostFactory _ = factory;
         using HttpClient client = await SignInAsync(factory, AdminEmail);
         DateTimeOffset created = await LastSeenAsync(cs);
+        DateTimeOffset start = clock.GetUtcNow(); // the sign-in time in the record is cut to whole seconds
 
         clock.Advance(TimeSpan.FromSeconds(30));
         (await client.GetAsync(Me, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
@@ -326,11 +327,11 @@ public sealed class SessionTests(PostgresFixture postgres)
 
         clock.Advance(TimeSpan.FromSeconds(31)); // 61 seconds after sign-in
         (await client.GetAsync(Me, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await LastSeenAsync(cs)).Should().BeCloseTo(created + TimeSpan.FromSeconds(61), TimeSpan.FromMilliseconds(5));
+        (await LastSeenAsync(cs)).Should().BeCloseTo(start + TimeSpan.FromSeconds(61), TimeSpan.FromMilliseconds(5));
 
         clock.Advance(TimeSpan.FromSeconds(10));
         (await client.GetAsync(Me, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await LastSeenAsync(cs)).Should().BeCloseTo(created + TimeSpan.FromSeconds(61), TimeSpan.FromMilliseconds(5));
+        (await LastSeenAsync(cs)).Should().BeCloseTo(start + TimeSpan.FromSeconds(61), TimeSpan.FromMilliseconds(5));
     }
 
     [Fact]
