@@ -22,6 +22,8 @@ public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewP
 internal static class AccountEndpoints
 {
     internal const int MaxDisplayNameLength = 100;
+    internal const string SessionNotFound = "Session not found.";
+    internal const string CurrentSession = "Use Sign out to end the session you are using.";
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -30,6 +32,8 @@ internal static class AccountEndpoints
         account.MapPut("/profile", UpdateProfileAsync).Audited("account.profile");
         account.MapPost("/change-password", ChangePasswordAsync).Audited("account.change-password");
         account.MapPost("/sign-out-others", SignOutOthersAsync).Audited("account.sign-out-others");
+        account.MapGet("/sessions", ListSessionsAsync);
+        account.MapDelete("/sessions/{id:guid}", RevokeSessionAsync).Audited("account.sessions.revoke");
         AccountEmailEndpoints.MapAccount(account);
         TwoFactorEndpoints.Map(account);
         PasskeyEndpoints.Map(account);
@@ -125,7 +129,7 @@ internal static class AccountEndpoints
     internal static async Task<Results<NoContent, UnauthorizedHttpResult>> SignOutOthersAsync(
         ClaimsPrincipal principal,
         UserManager<AdminUser> users,
-        SignInManager<AdminUser> signIn,
+        AdminSessionStore sessions,
         IAdminAuditContext audit)
     {
         AdminUser? user = await users.GetUserAsync(principal).ConfigureAwait(false);
@@ -136,8 +140,53 @@ internal static class AccountEndpoints
 
         audit.Target("user", user.Id.ToString(), user.Email);
         audit.Note("Signed out all other sessions");
-        await users.UpdateSecurityStampAsync(user).ConfigureAwait(false);
-        await AdminSession.RefreshAsync(signIn, user, principal).ConfigureAwait(false);
+
+        // Only the records change: the security stamp stays, so the current session needs no refresh.
+        await sessions.RevokeOthersAsync(user.Id, AdminSessionStore.GetSessionId(principal), AdminSessionStore.RevokedOthers).ConfigureAwait(false);
+        return TypedResults.NoContent();
+    }
+
+    internal static async Task<Results<Ok<IReadOnlyList<AdminSessionResponse>>, UnauthorizedHttpResult>> ListSessionsAsync(
+        ClaimsPrincipal principal,
+        UserManager<AdminUser> users,
+        AdminSessionStore sessions)
+    {
+        AdminUser? user = await users.GetUserAsync(principal).ConfigureAwait(false);
+        if (user is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        return TypedResults.Ok(await sessions.ListActiveAsync(user.Id, AdminSessionStore.GetSessionId(principal)).ConfigureAwait(false));
+    }
+
+    internal static async Task<Results<NoContent, ProblemHttpResult, UnauthorizedHttpResult>> RevokeSessionAsync(
+        Guid id,
+        ClaimsPrincipal principal,
+        UserManager<AdminUser> users,
+        AdminSessionStore sessions,
+        IAdminAuditContext audit)
+    {
+        AdminUser? user = await users.GetUserAsync(principal).ConfigureAwait(false);
+        if (user is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        audit.Target("user", user.Id.ToString(), user.Email);
+        if (AdminSessionStore.GetSessionId(principal) == id)
+        {
+            return TypedResults.Problem(detail: CurrentSession, statusCode: StatusCodes.Status400BadRequest, title: "The request breaks a rule");
+        }
+
+        AdminSessionRecord? session = await sessions.FindActiveAsync(user.Id, id).ConfigureAwait(false);
+        if (session is null)
+        {
+            return TypedResults.Problem(detail: SessionNotFound, statusCode: StatusCodes.Status404NotFound, title: "Not found");
+        }
+
+        await sessions.RevokeAsync(id, AdminSessionStore.Revoked).ConfigureAwait(false);
+        audit.Note(AdminSessionStore.FormatNote(session));
         return TypedResults.NoContent();
     }
 

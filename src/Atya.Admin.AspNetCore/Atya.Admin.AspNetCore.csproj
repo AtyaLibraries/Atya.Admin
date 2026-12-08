@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Atya.Admin.Tests" />
+    <InternalsVisibleTo Include="Atya.Admin.Users" />
   </ItemGroup>
 
 </Project>

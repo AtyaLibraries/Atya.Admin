@@ -36,6 +36,9 @@ public sealed class AdminSecurityOptions
     /// <summary>Gets or sets how long after signing in a session ends regardless of activity. Default 12 hours.</summary>
     public int AbsoluteSessionHours { get; set; } = 12;
 
+    /// <summary>Gets or sets how many days a revoked or expired session record is kept before it is deleted. Default 30.</summary>
+    public int SessionRetentionDays { get; set; } = 30;
+
     /// <summary>Gets the sign-in rate limit.</summary>
     public AdminLoginRateLimitOptions LoginRateLimit { get; } = new();
 

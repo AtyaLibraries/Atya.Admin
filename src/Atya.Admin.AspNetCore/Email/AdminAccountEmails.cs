@@ -232,31 +232,7 @@ internal sealed partial class AdminAccountEmails(
     }
 
     /// <summary>A short, readable "Chrome on Windows" from a user agent; never the raw header.</summary>
-    internal static string DescribeBrowser(string? userAgent)
-    {
-        if (string.IsNullOrWhiteSpace(userAgent))
-        {
-            return "an unknown browser";
-        }
-
-        string browser =
-            Has(userAgent, "Edg/") || Has(userAgent, "Edge/") ? "Edge"
-            : Has(userAgent, "OPR/") || Has(userAgent, "Opera") ? "Opera"
-            : Has(userAgent, "Firefox/") ? "Firefox"
-            : Has(userAgent, "Chrome/") || Has(userAgent, "CriOS/") ? "Chrome"
-            : Has(userAgent, "Safari/") ? "Safari"
-            : "an unknown browser";
-        string? system =
-            Has(userAgent, "Windows") ? "Windows"
-            : Has(userAgent, "Android") ? "Android"
-            : Has(userAgent, "iPhone") || Has(userAgent, "iPad") ? "iOS"
-            : Has(userAgent, "Mac OS X") || Has(userAgent, "Macintosh") ? "macOS"
-            : Has(userAgent, "Linux") ? "Linux"
-            : null;
-        return system is null ? browser : $"{browser} on {system}";
-    }
-
-    private static bool Has(string text, string part) => text.Contains(part, StringComparison.OrdinalIgnoreCase);
+    internal static string DescribeBrowser(string? userAgent) => Identity.AdminUserAgent.Describe(userAgent);
 
     /// <summary>A switch the Email module declares; when no module declares it, the alert is on (the no-op sender sends nothing anyway).</summary>
     private async ValueTask<bool> IsOnAsync(string key, CancellationToken cancellationToken)

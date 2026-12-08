@@ -12,6 +12,9 @@ internal static class AdminSession
     /// <summary>The claim holding the sign-in time (Unix seconds).</summary>
     public const string SignedInAtClaim = "atya.signed-in-at";
 
+    /// <summary>The claim holding the id of the session record (table <c>identity.sessions</c>).</summary>
+    public const string SessionIdClaim = "atya.session-id";
+
     public static Claim CreateSignedInAt(TimeProvider time) =>
         new(SignedInAtClaim, time.GetUtcNow().ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture), ClaimValueTypes.Integer64);
 
@@ -37,5 +40,5 @@ internal static class AdminSession
 
     /// <summary>The claims that survive a refresh of the principal.</summary>
     public static IEnumerable<Claim> KeptClaims(ClaimsPrincipal? principal) =>
-        principal?.Claims.Where(c => c.Type is SignedInAtClaim or ClaimTypes.AuthenticationMethod).ToList() ?? [];
+        principal?.Claims.Where(c => c.Type is SignedInAtClaim or SessionIdClaim or ClaimTypes.AuthenticationMethod).ToList() ?? [];
 }
