@@ -54,6 +54,15 @@ public sealed class AccessibilityTests(E2EFixture fixture) : BrowserTest(fixture
     public async Task Audit_log() => await AuditAsync("/audit", Heading("Audit log"), Page.GetByRole(AriaRole.Table, new() { Name = "Audit log" }));
 
     [Fact]
+    public async Task Email_page() => await AuditAsync("/email", Heading("Email"), Page.GetByRole(AriaRole.Region, new() { Name = "Templates" }));
+
+    [Fact]
+    public async Task Template_editor() => await AuditAsync("/email/templates/admin.invitation", Heading("Invitation"), Page.GetByRole(AriaRole.Textbox, new() { Name = "HTML body" }));
+
+    [Fact]
+    public async Task Forgot_password_page() => await AuditAnonymousAsync("/forgot-password", Heading("Forgot password"));
+
+    [Fact]
     public async Task My_account() => await AuditAsync("/account", Heading("My account"), Page.GetByRole(AriaRole.Region, new() { Name = "Sessions" }));
 
     private async Task AuditAnonymousAsync(string path, ILocator ready)

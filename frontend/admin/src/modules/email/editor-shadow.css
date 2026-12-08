@@ -1,0 +1,9 @@
+/* Adopted into the editor's shadow root (see HtmlEditor.tsx). Tokens inherit into the shadow tree. */
+:host { display: block; }
+.cm-editor { height: calc(var(--space-16) * 8); background: var(--color-bg-canvas); color: var(--color-text-primary); font-family: var(--font-mono); font-size: var(--fs-sm); }
+.cm-editor.cm-focused { outline: var(--border-thick) solid var(--color-focus-ring); outline-offset: calc(var(--border-thick) * -1); }
+.cm-scroller { overflow: auto; font-family: inherit; }
+.cm-gutters { background: var(--color-bg-sunken); color: var(--color-text-secondary); border-right: var(--border-thin) solid var(--color-border-default); }
+.cm-activeLine, .cm-activeLineGutter { background: transparent; }
+.cm-panels { background: var(--color-bg-sunken); color: var(--color-text-primary); font-family: var(--font-sans, inherit); }
+.cm-panels input, .cm-panels button { font: inherit; }

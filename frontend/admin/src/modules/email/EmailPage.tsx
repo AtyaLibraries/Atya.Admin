@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Send } from "lucide-react";
 import { Can } from "../../auth/Can";
 import { Alert } from "../../ui/Alert";
@@ -34,12 +34,42 @@ const columns: DataColumn<Delivery>[] = [
 
 const templateColumns: Column<EmailTemplate>[] = [
   { key: "key", header: "Key", render: (t) => <code>{t.key}</code> },
-  { key: "name", header: "Name", render: (t) => t.displayName },
+  {
+    key: "name",
+    header: "Name",
+    render: (t) => (
+      <>
+        {t.displayName} {t.isCustomized && <Badge tone="info">Customised</Badge>}
+      </>
+    ),
+  },
   { key: "subject", header: "Subject", render: (t) => t.subject },
   {
     key: "placeholders",
     header: "Placeholders",
     render: (t) => (t.placeholders.length ? t.placeholders.map((p) => <code key={p}>{`{{${p}}}`} </code>) : <span className="ar-muted">None</span>),
+  },
+  {
+    key: "updated",
+    header: "Updated",
+    render: (t) =>
+      t.isCustomized && t.updatedAt ? (
+        <>
+          <time dateTime={t.updatedAt}>{dateFormat.format(new Date(t.updatedAt))}</time>
+          {t.updatedBy && <span className="ar-muted"> by {t.updatedBy}</span>}
+        </>
+      ) : (
+        <span className="ar-muted">Default</span>
+      ),
+  },
+  {
+    key: "actions",
+    header: "Actions",
+    render: (t) => (
+      <Link to={`/email/templates/${encodeURIComponent(t.key)}`} aria-label={`Edit ${t.displayName}`}>
+        Edit
+      </Link>
+    ),
   },
 ];
 
