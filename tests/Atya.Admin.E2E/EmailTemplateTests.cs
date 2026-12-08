@@ -41,6 +41,18 @@ public sealed class EmailTemplateTests(E2EFixture fixture) : BrowserTest(fixture
     }
 
     [Fact]
+    public async Task Template_editor_survives_a_reload_and_a_direct_visit()
+    {
+        await SignInAsync();
+        await GoToAsync("/email/templates/admin.invitation");
+        await Expect(Heading("Invitation")).ToBeVisibleAsync();
+
+        await Page.ReloadAsync();
+        await Expect(Heading("Invitation")).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Textbox, new() { Name = "HTML body" })).ToBeVisibleAsync();
+    }
+
+    [Fact]
     public async Task Forgot_password_sends_a_link_that_sets_a_new_password()
     {
         await SignInAsync();

@@ -10,7 +10,11 @@ namespace Atya.Admin.E2E;
 [Collection(E2EGroup.Name)]
 public abstract class BrowserTest(E2EFixture fixture) : IAsyncLifetime
 {
+    /// <summary>A test that runs longer than this is hung: its browser context is closed so the pending call fails with a name.</summary>
+    private static readonly TimeSpan HardLimit = TimeSpan.FromSeconds(120);
+
     private IBrowserContext? context;
+    private readonly CancellationTokenSource watchdogStop = new();
 
     protected E2EFixture Fixture { get; } = fixture;
 
@@ -22,11 +26,28 @@ public abstract class BrowserTest(E2EFixture fixture) : IAsyncLifetime
     {
         context = await Fixture.NewContextAsync();
         Page = await context.NewPageAsync();
+        IBrowserContext watched = context;
+        _ = Task.Delay(HardLimit, watchdogStop.Token).ContinueWith(
+            async _ =>
+            {
+                try
+                {
+                    await watched.CloseAsync();
+                }
+                catch (PlaywrightException)
+                {
+                }
+            },
+            watchdogStop.Token,
+            TaskContinuationOptions.OnlyOnRanToCompletion,
+            TaskScheduler.Default);
     }
 
     public async ValueTask DisposeAsync()
     {
         GC.SuppressFinalize(this);
+        await watchdogStop.CancelAsync();
+        watchdogStop.Dispose();
         if (context is null)
         {
             return;

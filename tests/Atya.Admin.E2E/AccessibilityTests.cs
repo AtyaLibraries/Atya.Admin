@@ -59,10 +59,8 @@ public sealed class AccessibilityTests(E2EFixture fixture) : BrowserTest(fixture
     [Fact]
     public async Task Template_editor()
     {
-        // Opened from the list: a template key contains a dot, which the server's SPA fallback treats as a file extension on a direct visit.
         await SignInAsync();
-        await GoToAsync("/email");
-        await Page.GetByRole(AriaRole.Link, new() { Name = "Edit Invitation", Exact = true }).ClickAsync();
+        await GoToAsync("/email/templates/admin.invitation");
         await Expect(Heading("Invitation")).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Textbox, new() { Name = "HTML body" })).ToBeVisibleAsync();
         await RunAxeAsync(excludePreviewFrame: true);
