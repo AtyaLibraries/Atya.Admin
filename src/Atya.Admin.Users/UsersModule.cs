@@ -100,6 +100,8 @@ public sealed class UsersModule : IAdminModule
         group.MapPut("/{id:guid}/account", UserAccountEndpoints.UpdateAsync).RequirePermission(AdvancedPermission).Audited("users.account.update");
         group.MapGet("/{id:guid}/passkeys", UserPasskeysEndpoints.ListAsync).RequirePermission(AdvancedPermission);
         group.MapDelete("/{id:guid}/passkeys/{passkeyId}", UserPasskeysEndpoints.RemoveAsync).RequirePermission(AdvancedPermission).Audited("users.passkeys.remove");
+        group.MapGet("/{id:guid}/sessions", UserSessionsEndpoints.ListAsync).RequirePermission(AdvancedPermission);
+        group.MapDelete("/{id:guid}/sessions/{sessionId:guid}", UserSessionsEndpoints.RevokeAsync).RequirePermission(AdvancedPermission).Audited("users.sessions.revoke");
         group.MapGet("/{id:guid}/claims", UserClaimsEndpoints.ListAsync).RequirePermission(AdvancedPermission);
         group.MapPost("/{id:guid}/claims", UserClaimsEndpoints.AddAsync).RequirePermission(AdvancedPermission).Audited("users.claims.add");
         group.MapPut("/{id:guid}/claims", UserClaimsEndpoints.ReplaceAsync).RequirePermission(AdvancedPermission).Audited("users.claims.replace");
@@ -416,7 +418,7 @@ public sealed class UsersModule : IAdminModule
             : Results.ValidationProblem(ValidationMapping.ToErrors(result.Errors, "newPassword"));
     }
 
-    internal static async Task<IResult> RevokeSessionsAsync(Guid id, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions, IAdminAuditContext audit)
+    internal static async Task<IResult> RevokeSessionsAsync(Guid id, UserManager<AdminUser> users, ClaimsPrincipal principal, IAdminPermissionService permissions, AdminSessionStore sessions, IAdminAuditContext audit)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -430,7 +432,8 @@ public sealed class UsersModule : IAdminModule
             return notAllowed;
         }
 
-        // Ends the user's sessions at their next security stamp check.
+        // Ends the sessions on their next request (records) and at the next security stamp check.
+        await sessions.RevokeAllAsync(user.Id, AdminSessionStore.RevokedAll).ConfigureAwait(false);
         IdentityResult result = await users.UpdateSecurityStampAsync(user).ConfigureAwait(false);
         if (result.Succeeded)
         {

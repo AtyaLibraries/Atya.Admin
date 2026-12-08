@@ -68,6 +68,8 @@ public static class AdminServiceCollectionExtensions
         services.AddSingleton<Email.AdminVerificationThrottle>();
         services.AddScoped<Email.IAdminAccountEmails, Email.AdminAccountEmails>();
         services.AddScoped<AdminSignInNotifier>();
+        services.AddScoped<AdminSessionStore>();
+        services.AddHostedService<AdminSessionRetentionService>();
         AddDatabase(services, connectionStringName);
         AddIdentity(services);
 
@@ -218,7 +220,13 @@ public static class AdminServiceCollectionExtensions
         bool expired = !AdminSession.TryGetSignedInAt(context.Principal, out DateTimeOffset signedInAt)
             || services.GetRequiredService<TimeProvider>().GetUtcNow() - signedInAt >= lifetime;
 
-        if (expired)
+        // The session record decides whether this particular sign-in is still allowed (ended, expired, or a cookie from before records existed).
+        bool recordOk = !expired
+            && AdminSessionStore.GetSessionId(context.Principal) is { } sessionId
+            && Guid.TryParse(context.Principal.FindFirstValue(ClaimTypes.NameIdentifier), out Guid userId)
+            && await services.GetRequiredService<AdminSessionStore>().ValidateAndTouchAsync(sessionId, userId, context.HttpContext.RequestAborted).ConfigureAwait(false);
+
+        if (!recordOk)
         {
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme).ConfigureAwait(false);

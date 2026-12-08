@@ -20,6 +20,26 @@ internal sealed class AdminIdentityDbContext(DbContextOptions<AdminIdentityDbCon
         builder.HasDefaultSchema(Schema);
         builder.Entity<AdminUser>().Property(user => user.DisplayName).HasMaxLength(256);
         builder.Entity<AdminRole>().Property(role => role.Description).HasMaxLength(256);
+
+        builder.Entity<AdminSessionRecord>(entity =>
+        {
+            entity.ToTable("sessions");
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.Id).HasColumnName("id").ValueGeneratedNever();
+            entity.Property(s => s.UserId).HasColumnName("user_id");
+            entity.Property(s => s.CreatedAt).HasColumnName("created_at");
+            entity.Property(s => s.LastSeenAt).HasColumnName("last_seen_at");
+            entity.Property(s => s.ExpiresAt).HasColumnName("expires_at");
+            entity.Property(s => s.SecurityStamp).HasColumnName("security_stamp");
+            entity.Property(s => s.Ip).HasColumnName("ip").HasMaxLength(AdminSessionStore.MaxIpLength);
+            entity.Property(s => s.UserAgent).HasColumnName("user_agent").HasMaxLength(AdminSessionStore.MaxUserAgentLength);
+            entity.Property(s => s.SignInMethod).HasColumnName("sign_in_method").HasMaxLength(32);
+            entity.Property(s => s.RememberMe).HasColumnName("remember_me");
+            entity.Property(s => s.RevokedAt).HasColumnName("revoked_at");
+            entity.Property(s => s.RevokedReason).HasColumnName("revoked_reason").HasMaxLength(32);
+            entity.HasIndex(s => s.UserId).HasDatabaseName("ix_sessions_user_id");
+            entity.HasOne<AdminUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
     }
 
     internal static void Configure(DbContextOptionsBuilder options, Npgsql.NpgsqlDataSource dataSource) =>

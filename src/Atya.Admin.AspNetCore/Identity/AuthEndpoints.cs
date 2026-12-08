@@ -318,8 +318,13 @@ internal static class AuthEndpoints
         return TypedResults.Ok(await ToResponseAsync(user, permissions).ConfigureAwait(false));
     }
 
-    internal static async Task<NoContent> LogoutAsync(SignInManager<AdminUser> signIn)
+    internal static async Task<NoContent> LogoutAsync(SignInManager<AdminUser> signIn, ClaimsPrincipal principal, AdminSessionStore sessions)
     {
+        if (AdminSessionStore.GetSessionId(principal) is { } sessionId)
+        {
+            await sessions.RevokeAsync(sessionId, AdminSessionStore.SignedOut).ConfigureAwait(false);
+        }
+
         await signIn.SignOutAsync().ConfigureAwait(false);
         return TypedResults.NoContent();
     }
