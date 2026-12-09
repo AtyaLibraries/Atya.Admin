@@ -16,7 +16,7 @@ Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture p
 | 6.5. Audit | Done | #42 (#49–#52: audit pipeline, ADM0014, schema audit, log page, user activity, role history); merged, CI 241/241; owner verified |
 | 7. Hardening | Done | #8 — wave 1 (#53, #54) and wave 2 (#33 two-factor, #55 passkeys, #56 e2e + axe) merged; CI green: build-test 321, fresh-app-proof, e2e 21; owner verified; #34 backlog |
 | 8. Email and account emails | Done | #57 (#58 email module, #59 invitations, #60 forgot password, #61 email verification, #62 security alerts, #67 template editor); merged, CI green: build-test 446, e2e 27, fresh-app-proof; owner verified |
-| 9. Active sessions | In progress | #63 (#64 session registry: #68 backend, #69 UI; contract docs/steps/step-9-sessions.md); merged, CI green: build-test 464, e2e 28, fresh-app-proof; owner check pending |
+| 9. Active sessions | Done | #63 (#64 session registry: #68 backend, #69 UI; contract docs/steps/step-9-sessions.md); merged, CI green: build-test 464, e2e 28, fresh-app-proof; owner verified |
 | 10. Custom profile fields | Not started | #65 (#66) |
 
 Board: https://github.com/orgs/AtyaLibraries/projects/7
