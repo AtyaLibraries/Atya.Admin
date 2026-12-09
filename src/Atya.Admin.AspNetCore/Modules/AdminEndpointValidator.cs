@@ -83,7 +83,7 @@ internal static partial class AdminEndpointValidator
     {
         List<string> required = endpoint.Metadata.GetOrderedMetadata<AdminPermissionMetadata>().Select(m => m.Name).ToList();
 
-        if (!required.Any(name => name != AdminPermissions.AdminAccess))
+        if (!required.Any(name => name != AdminPermissions.AdminAccess) && endpoint.Metadata.GetMetadata<AdminSelfServiceMetadata>() is null)
         {
             throw new AdminConfigurationException(
                 AdminErrorIds.UnprotectedEndpoint,

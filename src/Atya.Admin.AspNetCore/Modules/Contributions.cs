@@ -17,6 +17,10 @@ public interface IAdminContributions
     /// <param name="definition">The setting. Its key must start with the module id, for example <c>orders.checkout.max-items</c>. Never declare secrets.</param>
     void Setting(SettingDefinition definition);
 
+    /// <summary>Declares a custom user profile field shown on the user page, on My account and optionally in the Users list. Requires the Users module.</summary>
+    /// <param name="definition">The field. Its key must start with the module id, for example <c>orders.department</c>. Never declare secrets.</param>
+    void ProfileField(ProfileFieldDefinition definition);
+
     /// <summary>Declares an email template the module sends through <see cref="Atya.Admin.Email.IAdminEmailSender"/>.</summary>
     /// <param name="definition">The template. Its key must start with the module id, for example <c>orders.shipped</c>.</param>
     void EmailTemplate(Atya.Admin.Email.EmailTemplateDefinition definition);
@@ -60,7 +64,8 @@ internal sealed class AdminContributions(
     List<ModuleNavigationItem> navigation,
     List<ModulePermission> permissions,
     List<AdminSettingInfo> settings,
-    List<Atya.Admin.Email.AdminEmailTemplateInfo> emailTemplates) : IAdminContributions
+    List<Atya.Admin.Email.AdminEmailTemplateInfo> emailTemplates,
+    List<AdminProfileFieldInfo>? profileFields = null) : IAdminContributions
 {
     public void Navigation(NavigationItem item)
     {
@@ -78,6 +83,12 @@ internal sealed class AdminContributions(
     {
         ArgumentNullException.ThrowIfNull(definition);
         settings.Add(new AdminSettingInfo(moduleId, definition));
+    }
+
+    public void ProfileField(ProfileFieldDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        (profileFields ?? throw new InvalidOperationException("Profile fields are not collected here.")).Add(new AdminProfileFieldInfo(moduleId, definition));
     }
 
     public void EmailTemplate(Atya.Admin.Email.EmailTemplateDefinition definition)

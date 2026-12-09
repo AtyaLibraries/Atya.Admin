@@ -156,7 +156,9 @@ internal static class UserInvitationEndpoints
         ClaimsPrincipal principal,
         UserManager<AdminUser> users,
         IAdminPermissionService permissions,
-        IAdminAuditContext audit)
+        IAdminAuditContext audit,
+        ProfileFieldStore profile,
+        CancellationToken cancellationToken)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -176,6 +178,11 @@ internal static class UserInvitationEndpoints
         }
 
         IdentityResult result = await users.DeleteAsync(user).ConfigureAwait(false);
+        if (result.Succeeded)
+        {
+            await profile.DeleteForUserAsync(user.Id, cancellationToken).ConfigureAwait(false);
+        }
+
         return result.Succeeded ? Results.NoContent() : UsersModule.Failed(result);
     }
 

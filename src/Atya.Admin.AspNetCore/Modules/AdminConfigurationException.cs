@@ -87,4 +87,16 @@ public static class AdminErrorIds
 
     /// <summary>An email template is invalid: bad key or prefix, duplicate key, or placeholders that do not match the declared ones.</summary>
     public const string InvalidEmailTemplate = "ADM0015";
+
+    /// <summary>A profile field key is malformed, does not start with its module id, or looks like a secret.</summary>
+    public const string InvalidProfileFieldKey = "ADM0016";
+
+    /// <summary>Two profile fields share a key.</summary>
+    public const string DuplicateProfileField = "ADM0017";
+
+    /// <summary>A profile field definition is invalid: empty label, Min/Max/MaxLength/Options on the wrong type or out of range, or an undefined EditableBy.</summary>
+    public const string InvalidProfileFieldDefinition = "ADM0018";
+
+    /// <summary>Profile fields are declared but the Users module is not added.</summary>
+    public const string ProfileFieldsWithoutUsersModule = "ADM0019";
 }

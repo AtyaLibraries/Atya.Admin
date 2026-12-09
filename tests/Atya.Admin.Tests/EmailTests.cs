@@ -792,6 +792,8 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
 
         public IReadOnlyList<AdminSettingInfo> Settings => inner.Settings;
 
+        public IReadOnlyList<AdminProfileFieldInfo> ProfileFields => inner.ProfileFields;
+
         public IReadOnlyList<AdminEmailTemplateInfo> EmailTemplates { get; } = [.. inner.EmailTemplates, new AdminEmailTemplateInfo("test", extra)];
     }
 

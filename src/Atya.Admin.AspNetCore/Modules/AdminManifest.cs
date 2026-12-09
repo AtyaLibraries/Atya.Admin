@@ -22,6 +22,9 @@ public interface IAdminManifest
     /// <summary>Gets every declared setting with its module, in module order and declaration order.</summary>
     IReadOnlyList<AdminSettingInfo> Settings { get; }
 
+    /// <summary>Gets every declared custom profile field with its module, in module order, then <see cref="ProfileFieldDefinition.Order"/>.</summary>
+    IReadOnlyList<AdminProfileFieldInfo> ProfileFields { get; }
+
     /// <summary>Gets every declared email template (platform first, then modules in order).</summary>
     IReadOnlyList<Atya.Admin.Email.AdminEmailTemplateInfo> EmailTemplates { get; }
 }
@@ -41,7 +44,8 @@ internal sealed class AdminManifest(
     IReadOnlyList<NavigationItem> navigation,
     IReadOnlyList<PermissionDefinition> permissions,
     IReadOnlyList<AdminSettingInfo> settings,
-    IReadOnlyList<Atya.Admin.Email.AdminEmailTemplateInfo>? emailTemplates = null) : IAdminManifest
+    IReadOnlyList<Atya.Admin.Email.AdminEmailTemplateInfo>? emailTemplates = null,
+    IReadOnlyList<AdminProfileFieldInfo>? profileFields = null) : IAdminManifest
 {
     public string PlatformVersion { get; } = VersionOf(typeof(AdminManifest).Assembly);
 
@@ -52,6 +56,8 @@ internal sealed class AdminManifest(
     public IReadOnlyList<PermissionDefinition> Permissions => permissions;
 
     public IReadOnlyList<AdminSettingInfo> Settings => settings;
+
+    public IReadOnlyList<AdminProfileFieldInfo> ProfileFields { get; } = profileFields ?? [];
 
     public IReadOnlyList<Atya.Admin.Email.AdminEmailTemplateInfo> EmailTemplates { get; } = emailTemplates ?? [];
 
