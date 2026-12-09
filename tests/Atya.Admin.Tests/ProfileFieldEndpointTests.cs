@@ -311,8 +311,8 @@ public sealed class ProfileFieldEndpointTests(PostgresFixture postgres)
         (await Emails("field=demo.remote&fieldValue=true")).Should().Equal("alice@example.test");
         (await Emails("field=demo.remote&fieldValue=false")).Should().Equal("bob@example.test");
         (await Emails("field=demo.birthday&fieldValue=1991-02-02")).Should().Equal("bob@example.test");
-        (await Emails("field=demo.badge&fieldValue=RED")).Should().Equal("alice@example.test", "text matches case-insensitively and by containing");
-        (await Emails("field=demo.badge&fieldValue=_")).Should().Equal("alice@example.test", "LIKE wildcards are escaped");
+        (await Emails("field=demo.badge&fieldValue=RED")).Should().Equal(["alice@example.test"], "text matches case-insensitively and by containing");
+        (await Emails("field=demo.badge&fieldValue=_")).Should().Equal(["alice@example.test"], "LIKE wildcards are escaped");
         (await Emails("field=demo.badge&fieldValue=%25")).Should().BeEmpty();
         (await Emails("field=demo.department&fieldValue=")).Should().HaveCount(4, "an empty value does not filter");
         (await Emails("field=demo.department&fieldValue=Sales&search=carol")).Should().Equal("carol@example.test");
