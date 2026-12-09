@@ -15,6 +15,7 @@ public abstract class BrowserTest(E2EFixture fixture) : IAsyncLifetime
 
     private IBrowserContext? context;
     private readonly CancellationTokenSource watchdogStop = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> diagnostics = new();
 
     protected E2EFixture Fixture { get; } = fixture;
 
@@ -26,6 +27,22 @@ public abstract class BrowserTest(E2EFixture fixture) : IAsyncLifetime
     {
         context = await Fixture.NewContextAsync();
         Page = await context.NewPageAsync();
+        Page.Console += (_, message) =>
+        {
+            if (message.Type == "error")
+            {
+                diagnostics.Enqueue($"console error: {message.Text} ({message.Location})");
+            }
+        };
+        Page.PageError += (_, error) => diagnostics.Enqueue("page error: " + error);
+        Page.RequestFailed += (_, request) => diagnostics.Enqueue($"request failed: {request.Method} {request.Url}: {request.Failure}");
+        Page.Response += (_, response) =>
+        {
+            if (response.Status >= 400)
+            {
+                diagnostics.Enqueue($"response {response.Status}: {response.Request.Method} {response.Url}");
+            }
+        };
         IBrowserContext watched = context;
         _ = Task.Delay(HardLimit, watchdogStop.Token).ContinueWith(
             async _ =>
@@ -56,6 +73,7 @@ public abstract class BrowserTest(E2EFixture fixture) : IAsyncLifetime
         bool failed = TestContext.Current.TestState?.Result == TestResult.Failed;
         if (failed)
         {
+            await WriteDiagnosticsAsync();
             string name = Regex.Replace(TestContext.Current.Test?.TestDisplayName ?? "test", "[^A-Za-z0-9._-]+", "_");
             Directory.CreateDirectory(E2EFixture.ArtifactsDirectory);
             try
@@ -75,6 +93,22 @@ public abstract class BrowserTest(E2EFixture fixture) : IAsyncLifetime
         }
 
         await context.DisposeAsync();
+    }
+
+    /// <summary>Writes the browser's console errors, failed and 4xx/5xx requests, the URL and the visible text to the test output.</summary>
+    private async Task WriteDiagnosticsAsync()
+    {
+        try
+        {
+            string text = await Page.InnerTextAsync("body", new PageInnerTextOptions { Timeout = 2000 });
+            TestContext.Current.SendDiagnosticMessage($"[diagnostics] url: {Page.Url}{Environment.NewLine}[diagnostics] body text:{Environment.NewLine}{text}");
+        }
+        catch (PlaywrightException exception)
+        {
+            TestContext.Current.SendDiagnosticMessage("[diagnostics] could not read the page: " + exception.Message);
+        }
+
+        TestContext.Current.SendDiagnosticMessage("[diagnostics] browser events:" + Environment.NewLine + (diagnostics.IsEmpty ? "(none)" : string.Join(Environment.NewLine, diagnostics)));
     }
 
     protected static string Unique(string prefix) => prefix + Guid.NewGuid().ToString("N")[..8];

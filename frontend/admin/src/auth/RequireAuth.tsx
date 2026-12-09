@@ -31,7 +31,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
         </div>
       );
     case "anonymous":
-      return <Navigate to="/login" replace state={{ from: location.pathname, ended: session.ended === true }} />;
+      return <Navigate to="/login" replace state={session.signedOut ? undefined : { from: location.pathname, ended: session.ended === true }} />;
     case "authenticated":
       if (session.user.twoFactorSetupRequired) {
         return <TwoFactorSetupRequired />;

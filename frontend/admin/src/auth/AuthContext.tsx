@@ -28,8 +28,11 @@ export const ADMIN_ACCESS = "admin.access";
 type SessionState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  /** `ended` is true when a signed-in session was ended by the server (timeout, password change, disabled account). */
-  | { status: "anonymous"; ended?: boolean }
+  /**
+   * `ended` is true when a signed-in session was ended by the server (timeout, password change, disabled account).
+   * `signedOut` is true after the user chose to sign out: the next sign-in (maybe someone else) starts at Home, not where this one left off.
+   */
+  | { status: "anonymous"; ended?: boolean; signedOut?: boolean }
   | { status: "authenticated"; user: CurrentUser };
 
 interface AuthContextValue {
@@ -102,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await api<void>("/auth/logout", { method: "POST" });
-    setSession({ status: "anonymous" });
+    setSession({ status: "anonymous", signedOut: true });
   }, []);
 
   const setUser = useCallback((user: CurrentUser) => {
