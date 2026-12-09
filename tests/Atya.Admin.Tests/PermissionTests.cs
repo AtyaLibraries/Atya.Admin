@@ -45,7 +45,7 @@ public sealed partial class PermissionTests(PostgresFixture postgres)
 
         List<(string Method, string Path)> moduleEndpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
-            .Where(e => e.Metadata.GetMetadata<AdminModuleEndpointMetadata>() is not null)
+            .Where(e => e.Metadata.GetMetadata<AdminModuleEndpointMetadata>() is not null && e.Metadata.GetMetadata<AdminSelfServiceMetadata>() is null)
             .SelectMany(e => (e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["GET"])
                 .Select(m => (m, RouteParameter().Replace(e.RoutePattern.RawText!, SampleValue))))
             .ToList();

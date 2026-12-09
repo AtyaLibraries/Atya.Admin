@@ -14,6 +14,7 @@ namespace Atya.Admin.Users;
 /// <param name="IsInvited">Invited and has not accepted yet (an invitation is pending and the user has no password).</param>
 /// <param name="InvitedAt">When the user was invited, or <see langword="null"/>.</param>
 /// <param name="EmailConfirmed">Whether the user confirmed their email address.</param>
+/// <param name="Profile">The user's values of the ShowInList profile fields (list items only).</param>
 public sealed record UserResponse(
     Guid Id,
     string Email,
@@ -25,7 +26,8 @@ public sealed record UserResponse(
     IReadOnlyList<string> Roles,
     bool IsInvited = false,
     DateTimeOffset? InvitedAt = null,
-    bool EmailConfirmed = true);
+    bool EmailConfirmed = true,
+    IReadOnlyDictionary<string, object?>? Profile = null);
 
 /// <summary>One page of users.</summary>
 /// <param name="Items">The users on this page.</param>

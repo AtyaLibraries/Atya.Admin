@@ -188,6 +188,10 @@ Startup fails with a coded error when the module set is wrong:
 | ADM0013 | A setting definition is invalid (bad default, Choice without options, Min above Max, undeclared permission) |
 | ADM0014 | A state-changing admin endpoint (anything but GET/HEAD/OPTIONS) has no `.Audited(...)` action |
 | ADM0015 | An email template is invalid: malformed key or one that does not start with its module id (`admin.` for the platform), key declared twice, a `{{placeholder}}` used but not declared, or declared but never used |
+| ADM0016 | A profile field key is malformed, does not start with its module id, or looks like a secret |
+| ADM0017 | A profile field is declared twice |
+| ADM0018 | A profile field definition is invalid (empty label, Min/Max/MaxLength/Options on the wrong type or out of range, undefined `EditableBy`) |
+| ADM0019 | Profile fields are declared but the Users module is not added |
 
 ## Permissions
 
@@ -222,6 +226,24 @@ int max = await settings.GetAsync<int>("orders.checkout.max-items", cancellation
 - Saves use optimistic concurrency (`version`), and every save or reset writes a history row in the same transaction. Saving the current value changes nothing.
 - Values of settings that are no longer declared stay in the table and are ignored.
 - Single instance: stored values are cached in memory and the cache is dropped on every write on that server. With several servers, the others see a change after they restart.
+
+## Profile fields
+
+An app adds its own user fields (department, time zone, ...) by declaring them in a module. The Users module stores the values (schema `profile`), validates them and shows them on the user page, on My account and in the Users list. Every change is audited (`users.profile.update`, `users.profile.self-update`) with old and new values.
+
+```csharp
+public void Contribute(IAdminContributions contributions)
+{
+    contributions.ProfileField(new ProfileFieldDefinition(
+        "orders.department", "Department", ProfileFieldType.Choice,
+        Options: ["Engineering", "Sales"], ShowInList: true, EditableBy: ProfileFieldEditors.Admin));
+}
+```
+
+- Key: `{moduleId}.{name}` in lowercase dot/kebab segments. Types: `Text` (`MaxLength` 1-2000, default 200), `Number` (`Min`/`Max`), `Date`, `Boolean`, `Choice` (1-100 distinct `Options`).
+- `EditableBy`: `Admin` (users with `users.write`), `User` (My account) or `AdminAndUser`. `ShowInList` adds a column and a filter to the Users list.
+- No secrets: values are stored unencrypted and written to the audit log; keys with secret words are refused.
+- Mistakes fail at startup (ADM0016-ADM0019); the Users module must be added.
 
 ## Audit
 
@@ -409,7 +431,7 @@ A module with its own schema has its own migrations. For example, the Settings m
 dotnet ef migrations add <Name> --project src/Atya.Admin.Settings --startup-project src/Atya.Admin.Settings --context SettingsDbContext --output-dir Migrations
 ```
 
-The Audit module works the same way:
+The Users module owns the `profile` schema (`--project src/Atya.Admin.Users --startup-project src/Atya.Admin.Users --context ProfileDbContext --output-dir Migrations`). The Audit module works the same way:
 
 ```powershell
 dotnet ef migrations add <Name> --project src/Atya.Admin.Audit --startup-project src/Atya.Admin.Audit --context AuditDbContext --output-dir Migrations

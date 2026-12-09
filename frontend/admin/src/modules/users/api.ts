@@ -1,5 +1,6 @@
 import { api } from "../../api/client";
 import type { SessionInfo } from "../../account/SessionsTable";
+import type { ProfileValues } from "../../profile/api";
 
 export interface User {
   id: string;
@@ -20,6 +21,8 @@ export interface User {
   invitedAt: string | null;
   /** Not part of the Step 8 contract for this API; when the server sends it, the page hides "Send verification email" for confirmed users. */
   emailConfirmed?: boolean;
+  /** Values of the ShowInList profile fields, by field key. */
+  profile?: ProfileValues;
 }
 
 export interface UserPage {
@@ -41,6 +44,9 @@ export interface UserListQuery {
   search: string;
   /** Role name filter; empty = all roles. */
   role: string;
+  /** Profile field key filter (a ShowInList field) with its value; empty = no filter. */
+  field?: string;
+  fieldValue?: string;
 }
 
 export interface UserInput {
@@ -68,6 +74,10 @@ export function listUsers(query: UserListQuery): Promise<UserPage> {
   }
   if (query.role) {
     params.set("role", query.role);
+  }
+  if (query.field && query.fieldValue) {
+    params.set("field", query.field);
+    params.set("fieldValue", query.fieldValue);
   }
   return api<UserPage>(`${base}?${params}`);
 }

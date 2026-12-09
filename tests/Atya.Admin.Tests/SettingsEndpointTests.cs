@@ -577,7 +577,7 @@ public sealed class SettingsEndpointTests(PostgresFixture postgres)
             .OrderBy(p => p.Name, StringComparer.Ordinal)
             .ToList();
         List<AdminSettingInfo> settings = original.Settings.Concat(TestSettings.Select(s => new AdminSettingInfo(SettingsModule.Id, s))).ToList();
-        var manifest = new AdminManifest(original.ModuleInstances, original.Modules, original.Navigation, permissions, settings);
+        var manifest = new AdminManifest(original.ModuleInstances, original.Modules, original.Navigation, permissions, settings, original.EmailTemplates, original.ProfileFields);
 
         services.RemoveAll<AdminManifest>();
         services.RemoveAll<IAdminManifest>();

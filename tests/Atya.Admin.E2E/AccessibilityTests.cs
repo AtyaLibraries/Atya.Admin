@@ -27,6 +27,7 @@ public sealed class AccessibilityTests(E2EFixture fixture) : BrowserTest(fixture
         await OpenFromNavigationAsync("Users");
         await Page.GetByRole(AriaRole.Main).GetByRole(AriaRole.Link, new() { Name = E2EFixture.AdminEmail }).First.ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Region, new() { Name = "Effective permissions" })).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Region, new() { Name = "Profile", Exact = true }).GetByLabel("Department")).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Region, new() { Name = "Account internals" }).GetByLabel("Failed sign-in attempts")).ToBeVisibleAsync();
         await RunAxeAsync();
     }

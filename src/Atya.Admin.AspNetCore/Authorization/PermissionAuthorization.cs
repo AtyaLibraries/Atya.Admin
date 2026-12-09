@@ -18,6 +18,24 @@ public sealed record PermissionRequirement(string Permission) : IAuthorizationRe
 public static class PermissionEndpointExtensions
 {
     /// <summary>
+    /// Marks a module endpoint that acts only on the signed-in user's own data (for example <c>GET /me/profile</c>), so every signed-in administrator may call it
+    /// and startup does not demand a permission of its own (ADM0009). Never use it for an endpoint that takes another user's id.
+    /// </summary>
+    /// <typeparam name="TBuilder">The endpoint builder.</typeparam>
+    /// <param name="builder">The builder.</param>
+    /// <param name="reason">Why no permission is needed.</param>
+    /// <returns>The same builder.</returns>
+    public static TBuilder AllowSelfService<TBuilder>(this TBuilder builder, string reason)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+
+        builder.WithMetadata(new AdminSelfServiceMetadata(reason));
+        return builder;
+    }
+
+    /// <summary>
     /// Requires a signed-in user who holds <paramref name="permission"/>. Users without it get 403.
     /// </summary>
     /// <typeparam name="TBuilder">The endpoint or group builder.</typeparam>
@@ -35,6 +53,10 @@ public static class PermissionEndpointExtensions
         return builder;
     }
 }
+
+/// <summary>Endpoint metadata for a module endpoint that every signed-in administrator may call on their own data, so it needs no permission of its own (ADM0009 accepts it).</summary>
+/// <param name="Reason">Why no permission is needed.</param>
+public sealed record AdminSelfServiceMetadata(string Reason);
 
 /// <summary>Creates a policy for every <c>Permission:{name}</c> on demand; other policies are left to the default provider.</summary>
 internal sealed class PermissionPolicyProvider(IOptions<AuthorizationOptions> options) : DefaultAuthorizationPolicyProvider(options)

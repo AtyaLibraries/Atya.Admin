@@ -19,7 +19,8 @@ $contexts = @(
     @{ Schema = 'identity'; Project = 'src/Atya.Admin.AspNetCore'; Context = 'AdminIdentityDbContext' },
     @{ Schema = 'settings'; Project = 'src/Atya.Admin.Settings';   Context = 'SettingsDbContext' },
     @{ Schema = 'audit';    Project = 'src/Atya.Admin.Audit';      Context = 'AuditDbContext' },
-    @{ Schema = 'email';    Project = 'src/Atya.Admin.Email';      Context = 'EmailDbContext' }
+    @{ Schema = 'email';    Project = 'src/Atya.Admin.Email';      Context = 'EmailDbContext' },
+    @{ Schema = 'profile';  Project = 'src/Atya.Admin.Users';      Context = 'ProfileDbContext' }
 )
 
 Push-Location $root

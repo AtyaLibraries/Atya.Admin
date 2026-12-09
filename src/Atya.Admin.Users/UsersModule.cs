@@ -54,6 +54,10 @@ public sealed class UsersModule : IAdminModule
     public void ConfigureServices(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddDbContext<ProfileDbContext>((provider, options) =>
+            AdminDatabase.Configure(options, provider, ProfileDbContext.Schema));
+        services.AddSingleton<IAdminModuleDatabase, ProfileModuleDatabase>();
+        services.AddScoped<ProfileFieldStore>();
         services.AddScoped<IValidator<UserInput>, UserInputValidator>();
         services.AddSingleton<IValidator<ListUsersQuery>, ListUsersQueryValidator>();
     }
@@ -83,7 +87,12 @@ public sealed class UsersModule : IAdminModule
     {
         ArgumentNullException.ThrowIfNull(group);
         group.MapGet("/", ListAsync).RequirePermission(ReadPermission);
+        group.MapGet("/profile-fields", UserProfileEndpoints.DefinitionsAsync).RequirePermission(ReadPermission);
+        group.MapGet("/me/profile", UserProfileEndpoints.GetMineAsync).AllowSelfService("Acts only on the signed-in user's own profile.");
+        group.MapPut("/me/profile", UserProfileEndpoints.SaveMineAsync).AllowSelfService("Acts only on the signed-in user's own profile.").Audited("users.profile.self-update");
         group.MapGet("/{id:guid}", GetAsync).RequirePermission(ReadPermission);
+        group.MapGet("/{id:guid}/profile", UserProfileEndpoints.GetAsync).RequirePermission(ReadPermission);
+        group.MapPut("/{id:guid}/profile", UserProfileEndpoints.SaveAsync).RequirePermission(WritePermission).Audited("users.profile.update");
         group.MapPost("/", CreateAsync).RequirePermission(WritePermission).Audited("users.create");
         group.MapPost("/invite", UserInvitationEndpoints.InviteAsync).RequirePermission(WritePermission).Audited("users.invite");
         group.MapPost("/{id:guid}/invite/resend", UserInvitationEndpoints.ResendAsync).RequirePermission(WritePermission).Audited("users.invite.resend");
@@ -113,19 +122,27 @@ public sealed class UsersModule : IAdminModule
         IValidator<ListUsersQuery> validator,
         TimeProvider time,
         IAdminSettings settings,
+        ProfileFieldStore profile,
         CancellationToken cancellationToken,
         int page = PageRequest.DefaultPageNumber,
         int? pageSize = null,
         string? search = null,
         string? sort = null,
         string? dir = null,
-        string? role = null)
+        string? role = null,
+        string? field = null,
+        string? fieldValue = null)
     {
         int effectivePageSize = pageSize ?? await settings.GetAsync<int>(DefaultPageSizeSetting, cancellationToken).ConfigureAwait(false);
         ValidationResult validation = await validator.ValidateAsync(new ListUsersQuery(page, effectivePageSize, search, sort, dir, role), cancellationToken).ConfigureAwait(false);
         if (!validation.IsValid)
         {
             return Results.ValidationProblem(ValidationMapping.ToErrors(validation));
+        }
+
+        if (profile.ValidateFilter(field, fieldValue) is { } badFilter)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>(StringComparer.Ordinal) { [badFilter.Key] = [badFilter.Error] });
         }
 
         PageRequest request = PageRequest.Create(page, effectivePageSize).Value;
@@ -145,6 +162,11 @@ public sealed class UsersModule : IAdminModule
             query = query.Where(u => memberIds.Contains(u.Id));
         }
 
+        if (await profile.MatchingUsersAsync(field, fieldValue, cancellationToken).ConfigureAwait(false) is { } matching)
+        {
+            query = query.Where(u => matching.Contains(u.Id));
+        }
+
         bool descending = dir is null
             ? string.Equals(sort ?? "createdAt", "createdAt", StringComparison.OrdinalIgnoreCase)
             : string.Equals(dir, "desc", StringComparison.OrdinalIgnoreCase);
@@ -155,10 +177,11 @@ public sealed class UsersModule : IAdminModule
         List<AdminUser> rows = await query.Skip((int)request.LongOffset).Take(request.PageSize).ToListAsync(cancellationToken).ConfigureAwait(false);
 
         DateTimeOffset now = time.GetUtcNow();
+        Dictionary<Guid, Dictionary<string, object?>> profiles = await profile.GetForListAsync(rows.Select(r => r.Id).ToList(), cancellationToken).ConfigureAwait(false);
         var items = new List<UserResponse>(rows.Count);
         foreach (AdminUser row in rows)
         {
-            items.Add(UserMapping.ToResponse(row, await RolesOfAsync(users, row).ConfigureAwait(false), now));
+            items.Add(UserMapping.ToResponse(row, await RolesOfAsync(users, row).ConfigureAwait(false), now) with { Profile = profiles[row.Id] });
         }
 
         Result<PagedResult<UserResponse>> paged = PagedResult.Create<UserResponse>(items, request, total);
@@ -285,7 +308,7 @@ public sealed class UsersModule : IAdminModule
             : Results.ValidationProblem(ValidationMapping.ToErrors(updated.Errors, "email"));
     }
 
-    internal static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users, IAdminPermissionService permissions, IAdminAuditContext audit)
+    internal static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal principal, UserManager<AdminUser> users, IAdminPermissionService permissions, IAdminAuditContext audit, ProfileFieldStore profile, CancellationToken cancellationToken)
     {
         AdminUser? user = await users.FindByIdAsync(id.ToString()).ConfigureAwait(false);
         if (user is null)
@@ -311,6 +334,11 @@ public sealed class UsersModule : IAdminModule
 
         // Removes the user's claims, roles, logins and tokens with them.
         IdentityResult result = await users.DeleteAsync(user).ConfigureAwait(false);
+        if (result.Succeeded)
+        {
+            await profile.DeleteForUserAsync(user.Id, cancellationToken).ConfigureAwait(false);
+        }
+
         return result.Succeeded ? Results.NoContent() : Failed(result);
     }
 

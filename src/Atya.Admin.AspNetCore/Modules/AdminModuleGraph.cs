@@ -253,6 +253,124 @@ internal static partial class AdminModuleGraph
         }
     }
 
+    /// <summary>ADM0016–ADM0019: checks every declared profile field and sorts them by order within each module.</summary>
+    public static void ValidateProfileFields(List<AdminProfileFieldInfo> fields, bool usersModuleAdded)
+    {
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach ((string moduleId, ProfileFieldDefinition field) in fields)
+        {
+            string key = field.Key ?? string.Empty;
+            if (!SettingKey().IsMatch(key) || !key.StartsWith(moduleId + ".", StringComparison.Ordinal))
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.InvalidProfileFieldKey,
+                    $"Module '{moduleId}' declares profile field '{key}'. Use lowercase dot-separated segments that start with the module id, for example '{moduleId}.department'.");
+            }
+
+            string? secret = key.Split('.').SelectMany(segment => SecretWords.Where(word => segment.Contains(word, StringComparison.Ordinal))).FirstOrDefault();
+            if (secret is not null)
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.InvalidProfileFieldKey,
+                    $"Profile field '{key}' of module '{moduleId}' looks like a secret (it contains '{secret}'). Profile values are stored unencrypted and written to the audit log.");
+            }
+
+            if (!seen.TryAdd(key, moduleId))
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.DuplicateProfileField,
+                    $"Profile field '{key}' is declared twice (modules '{seen[key]}' and '{moduleId}').");
+            }
+
+            string? problem = ProfileFieldProblem(field);
+            if (problem is not null)
+            {
+                throw new AdminConfigurationException(
+                    AdminErrorIds.InvalidProfileFieldDefinition,
+                    $"Profile field '{key}' of module '{moduleId}' is invalid: {problem}");
+            }
+        }
+
+        if (fields.Count > 0 && !usersModuleAdded)
+        {
+            throw new AdminConfigurationException(
+                AdminErrorIds.ProfileFieldsWithoutUsersModule,
+                $"Profile fields are declared (for example '{fields[0].Definition.Key}') but the Users module is not added. Add it with admin.AddModule<UsersModule>().");
+        }
+
+        // Declaration order: modules in dependency order (the list is already in that order), then Order. OrderBy is stable.
+        List<AdminProfileFieldInfo> sorted = fields.GroupBy(f => f.ModuleId, StringComparer.Ordinal)
+            .SelectMany(group => group.OrderBy(f => f.Definition.Order))
+            .ToList();
+        fields.Clear();
+        fields.AddRange(sorted);
+    }
+
+    private static string? ProfileFieldProblem(ProfileFieldDefinition field)
+    {
+        if (string.IsNullOrWhiteSpace(field.Label))
+        {
+            return "the label is empty.";
+        }
+
+        if (!Enum.IsDefined(field.Type))
+        {
+            return $"Type {(int)field.Type} is not defined.";
+        }
+
+        if (field.Type != ProfileFieldType.Number && (field.Min is not null || field.Max is not null))
+        {
+            return "Min and Max apply to Number fields only.";
+        }
+
+        if (field.Min is { } min && field.Max is { } max && min > max)
+        {
+            return $"Min ({min}) is greater than Max ({max}).";
+        }
+
+        if (field.MaxLength is not null && field.Type != ProfileFieldType.Text)
+        {
+            return "MaxLength applies to Text fields only.";
+        }
+
+        if (field.MaxLength is < 1 or > 2000)
+        {
+            return $"MaxLength ({field.MaxLength}) must be between 1 and 2000.";
+        }
+
+        if (field.Type != ProfileFieldType.Choice)
+        {
+            if (field.Options is not null)
+            {
+                return "Options apply to Choice fields only.";
+            }
+        }
+        else
+        {
+            if (field.Options is null || field.Options.Count is < 1 or > 100)
+            {
+                return "a Choice field needs 1 to 100 Options.";
+            }
+
+            if (field.Options.Any(o => string.IsNullOrWhiteSpace(o) || o.Length > 100))
+            {
+                return "Options must be non-empty and at most 100 characters each.";
+            }
+
+            if (field.Options.Distinct(StringComparer.Ordinal).Count() != field.Options.Count)
+            {
+                return "Options must be distinct.";
+            }
+        }
+
+        if (field.EditableBy is not (ProfileFieldEditors.Admin or ProfileFieldEditors.User or ProfileFieldEditors.AdminAndUser))
+        {
+            return $"EditableBy {(int)field.EditableBy} is not defined; use Admin, User or AdminAndUser.";
+        }
+
+        return null;
+    }
+
     private static string? DefinitionProblem(SettingDefinition setting, HashSet<string> permissionNames)
     {
         if (setting.Type == SettingType.Choice && (setting.Options is null || setting.Options.Count == 0))
