@@ -43,6 +43,12 @@ public sealed class ProfileFieldsTests(E2EFixture fixture) : BrowserTest(fixture
     {
         await SignInAsync();
         (string email, _, string password) = await CreateUserAsync("tz");
+
+        // A user without a role cannot open the admin: give this one a role first.
+        await Page.GetByRole(AriaRole.Checkbox, new() { Name = "super-admin", Exact = true }).CheckAsync();
+        await Button("Save roles").ClickAsync();
+        await Expect(Page.GetByText("Roles saved.")).ToBeVisibleAsync();
+
         await Button("Sign out").ClickAsync();
         await Expect(Heading("Sign in")).ToBeVisibleAsync();
         await SignInAsync(email, password);
