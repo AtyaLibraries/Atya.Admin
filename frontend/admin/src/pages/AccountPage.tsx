@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { SessionsTable, type SessionInfo } from "../account/SessionsTable";
 import { PasskeysPanel } from "../account/PasskeysPanel";
 import { TwoFactorPanel } from "../account/TwoFactorPanel";
+import { MyProfileSection } from "../profile/MyProfileSection";
 import { useAuth, type CurrentUser } from "../auth/AuthContext";
 import { Alert } from "../ui/Alert";
 import { Badge } from "../ui/Badge";
@@ -165,6 +166,8 @@ export function AccountPage() {
           </div>
         </form>
       </Panel>
+
+      <MyProfileSection />
 
       <Panel title="Email">
         <div className="ar-stack ar-narrow">

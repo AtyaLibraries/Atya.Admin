@@ -12,6 +12,7 @@ import { Pagination } from "../../ui/Pagination";
 import { Panel } from "../../ui/Panel";
 import { SearchInput } from "../../ui/SearchInput";
 import { listUsers, type SortDirection, type User, type UserListQuery, type UserPage, type UserSort } from "./api";
+import { formatProfileValue, listProfileFields, type ProfileField } from "../../profile/api";
 import { UserStatusBadge } from "./UserStatusBadge";
 
 const SORTS: readonly UserSort[] = ["email", "displayName", "createdAt", "lastSignInAt"];
@@ -33,12 +34,14 @@ function readQuery(params: URLSearchParams): UserListQuery {
     dir,
     search: params.get("search")?.trim() ?? "",
     role: params.get("role")?.trim() ?? "",
+    field: params.get("field")?.trim() ?? "",
+    fieldValue: params.get("fieldValue")?.trim() ?? "",
   };
 }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-const columns: DataColumn<User>[] = [
+const baseColumns: DataColumn<User>[] = [
   { key: "email", header: "Email", sortable: true, render: (u) => u.email },
   { key: "displayName", header: "Display name", sortable: true, render: (u) => u.displayName },
   { key: "createdAt", header: "Created", sortable: true, render: (u) => dateFormat.format(new Date(u.createdAt)) },
@@ -51,11 +54,32 @@ const columns: DataColumn<User>[] = [
   { key: "status", header: "Status", render: (u) => <UserStatusBadge user={u} /> },
 ];
 
+/** The value control of the field filter, by field type. */
+function FieldValueFilter({ field, value, onChange }: { field: ProfileField; value: string; onChange: (value: string) => void }) {
+  const label = `Filter ${field.label} value`;
+  if (field.type === "choice" || field.type === "boolean") {
+    const options = field.type === "boolean" ? [["true", "Yes"], ["false", "No"]] : (field.options ?? []).map((o) => [o, o]);
+    return (
+      <select className="ar-input ar-filter__select" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Select a value</option>
+        {options.map(([v, text]) => (
+          <option key={v} value={v}>
+            {text}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  return <SearchInput label={label} placeholder={field.type === "date" ? "yyyy-MM-dd" : `${field.label} is…`} value={value} onSearch={onChange} />;
+}
+
 export function UsersListPage() {
   const [params, setParams] = useSearchParams();
   const notice = (useLocation().state as { notice?: string } | null)?.notice ?? null;
   const query = readQuery(params);
   const { page, pageSize, sort, dir, search, role } = query;
+  const field = query.field ?? "";
+  const fieldValue = query.fieldValue ?? "";
   const canReadRoles = useCan("access.roles.read");
   const [roleOptions, setRoleOptions] = useState<Role[]>([]);
 
@@ -72,6 +96,17 @@ export function UsersListPage() {
     };
   }, [canReadRoles]);
 
+  const [listFields, setListFields] = useState<ProfileField[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    listProfileFields()
+      .then((fields) => !cancelled && setListFields(fields.filter((f) => f.showInList).sort((a, b) => a.order - b.order)))
+      .catch(() => !cancelled && setListFields([]));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const [data, setData] = useState<UserPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -81,7 +116,7 @@ export function UsersListPage() {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    listUsers({ page, pageSize, sort, dir, search, role })
+    listUsers({ page, pageSize, sort, dir, search, role, field, fieldValue })
       .then((result) => !cancelled && setData(result))
       .catch((failure: unknown) => {
         if (!cancelled) {
@@ -93,7 +128,7 @@ export function UsersListPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, pageSize, sort, dir, search, role, reloadToken]);
+  }, [page, pageSize, sort, dir, search, role, field, fieldValue, reloadToken]);
 
   const update = useCallback(
     (patch: Partial<UserListQuery>) => {
@@ -107,6 +142,10 @@ export function UsersListPage() {
       }
       if (next.search) out.set("search", next.search);
       if (next.role) out.set("role", next.role);
+      if (next.field && next.fieldValue) {
+        out.set("field", next.field);
+        out.set("fieldValue", next.fieldValue);
+      }
       setParams(out);
     },
     [params, setParams],
@@ -117,7 +156,16 @@ export function UsersListPage() {
     update({ sort: column, dir: column === sort ? (dir === "asc" ? "desc" : "asc") : defaultDir(column), page: 1 });
   };
 
-  const filtered = search !== "" || role !== "";
+  const filtered = search !== "" || role !== "" || (field !== "" && fieldValue !== "");
+  const filterField = listFields.find((f) => f.key === field);
+  // A field picked without a value yet is kept in local state; only a complete pair goes to the URL.
+  const [pendingField, setPendingField] = useState("");
+  const pickedKey = field || pendingField;
+  const picked = listFields.find((f) => f.key === pickedKey);
+  const columns = [
+    ...baseColumns,
+    ...listFields.map((f): DataColumn<User> => ({ key: `profile:${f.key}`, header: f.label, render: (u) => formatProfileValue(f, u.profile?.[f.key]) || <span className="ar-muted">—</span> })),
+  ];
   const roleNames = roleOptions.some((r) => r.name === role) || !role ? roleOptions.map((r) => r.name) : [role, ...roleOptions.map((r) => r.name)];
 
   return (
@@ -169,12 +217,36 @@ export function UsersListPage() {
                   ))}
                 </select>
               )}
+              {listFields.length > 0 && (
+                <>
+                  <select
+                    className="ar-input ar-filter__select"
+                    aria-label="Filter by field"
+                    value={pickedKey}
+                    onChange={(e) => {
+                      setPendingField(e.target.value);
+                      update({ field: "", fieldValue: "", page: 1 });
+                    }}
+                  >
+                    <option value="">Any field</option>
+                    {listFields.map((f) => (
+                      <option key={f.key} value={f.key}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                  {picked && <FieldValueFilter field={picked} value={filterField ? fieldValue : ""} onChange={(value) => update({ field: picked.key, fieldValue: value, page: 1 })} />}
+                </>
+              )}
             </div>
           }
           empty={{
             title: filtered ? "No users match your filters" : "No users yet",
             message: filtered ? "Try a different email, name or role." : undefined,
-            action: filtered ? <Button onClick={() => update({ search: "", role: "", page: 1 })}>Clear filters</Button> : undefined,
+            action: filtered ? <Button onClick={() => {
+                setPendingField("");
+                update({ search: "", role: "", field: "", fieldValue: "", page: 1 });
+              }}>Clear filters</Button> : undefined,
           }}
           footer={data && data.totalCount > 0 && <Pagination page={data.pageNumber} totalPages={data.totalPages} totalCount={data.totalCount} noun={data.totalCount === 1 ? "user" : "users"} onPageChange={(p) => update({ page: p })} />}
         />

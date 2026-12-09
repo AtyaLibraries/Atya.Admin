@@ -18,6 +18,7 @@ import { UserActivitySection } from "../audit/UserActivitySection";
 import { UserAccountSection } from "./UserAccountSection";
 import { UserPasskeysSection } from "./UserPasskeysSection";
 import { UserSessionsSection } from "./UserSessionsSection";
+import { UserProfileSection } from "./UserProfileSection";
 import { UserClaimsSection } from "./UserClaimsSection";
 import { UserStatusBadge } from "./UserStatusBadge";
 
@@ -330,6 +331,8 @@ export function UserDetailsPage() {
           </div>
         </dl>
       </Panel>
+
+      <UserProfileSection userId={id} />
 
       {canReadRoles && (
         <>
