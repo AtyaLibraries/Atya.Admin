@@ -2,7 +2,7 @@
 
 Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture proposal (private artifact).
 
-## Status (2026-12-07) — MVP complete; phase 2 planned (Steps 8–10)
+## Status (2026-12-10) — MVP and phase 2 complete (Steps 0–10); phase 3 in progress (Steps 11–15)
 
 | Step | Status | Notes |
 |---|---|---|
@@ -18,6 +18,11 @@ Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture p
 | 8. Email and account emails | Done | #57 (#58 email module, #59 invitations, #60 forgot password, #61 email verification, #62 security alerts, #67 template editor); merged, CI green: build-test 446, e2e 27, fresh-app-proof; owner verified |
 | 9. Active sessions | Done | #63 (#64 session registry: #68 backend, #69 UI; contract docs/steps/step-9-sessions.md); merged, CI green: build-test 464, e2e 28, fresh-app-proof; owner verified |
 | 10. Custom profile fields | Done | #65 (#66: #70 backend, #71 UI; contract docs/steps/step-10-profile-fields.md); merged, CI green: build-test 505, e2e 30, fresh-app-proof; owner verified |
+| 11. Dashboard and security report | In progress | #72 (#73 backend, #74 UI; contract docs/steps/step-11-dashboard.md) |
+| 12. Your own admin pages | Not started | #75; design approved by the owner before any code |
+| 13. Production setup | Not started | #76 |
+| 14. Pilot app | Not started | #77; needs Step 12; the owner picks the app |
+| 15. Publish packages and template | Not started | #78; needs Steps 12–14 and the owner's approval |
 
 Board: https://github.com/orgs/AtyaLibraries/projects/7
 
@@ -48,7 +53,7 @@ Board: https://github.com/orgs/AtyaLibraries/projects/7
 | **6. Settings module** | Settings page grouped by module, typed and validated values, change history | Modules contribute their own settings; data in the `settings` schema; secrets are never settings |
 | **7. Hardening and "new project" proof** | Security headers, login rate limiting and lockout, end-to-end browser tests; packages built to a local feed and used by a brand-new app | A fresh app gets a working admin in a few README steps |
 
-After the MVP: audit log → dashboard + notifications → template (after ATYA-075 / ATYA-153).
+After the MVP: Steps 8–15 in the status table, in that order (owner, 2026-12-10).
 
 ## Notes
 
