@@ -106,7 +106,7 @@ function RecentActivity() {
 function SignInPanels({ state }: { state: ReturnType<typeof usePanelData<SignInReport>> }) {
   return (
     <div className="dash-grid2">
-      <Panel title="Sign-ins per day · last 14 days">
+      <Panel title={`Sign-ins per day · last ${state.data?.days.length ?? DAYS} days`}>
         <PanelState state={state} label="sign-ins">
           {(report) => <SignInChart days={report.days} />}
         </PanelState>
