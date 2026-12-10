@@ -66,3 +66,27 @@ export function listAudit(query: AuditQuery): Promise<AuditPage> {
 
 export const getAuditEntry = (id: number) => api<AuditEntry>(`${base}/${id}`);
 export const listAuditActions = () => api<string[]>(`${base}/actions`);
+
+export interface SignInDay {
+  /** yyyy-MM-dd in `timeZone`. */
+  date: string;
+  signIns: number;
+  failed: number;
+}
+
+export interface TopFailedSignIn {
+  email: string;
+  count: number;
+  /** ISO 8601 */
+  lastAt: string;
+}
+
+export interface SignInReport {
+  timeZone: string;
+  /** Oldest first; the last entry is today. */
+  days: SignInDay[];
+  topFailed: TopFailedSignIn[];
+}
+
+export const getSignInReport = (days: number, timeZone: string) =>
+  api<SignInReport>(`${base}/sign-ins?${new URLSearchParams({ days: String(days), timeZone })}`);

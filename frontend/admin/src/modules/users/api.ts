@@ -166,3 +166,53 @@ export const inviteUser = (body: InviteInput) => api<User>(`${base}/invite`, { m
 export const resendInvitation = (id: string) => api<void>(`${userPath(id)}/invite/resend`, { method: "POST" });
 export const revokeInvitation = (id: string) => api<void>(`${userPath(id)}/invite/revoke`, { method: "POST" });
 export const sendUserVerification = (id: string) => api<void>(`${userPath(id)}/email/send-verification`, { method: "POST" });
+
+export interface UserSummary {
+  total: number;
+  enabled: number;
+  disabled: number;
+  pendingInvitations: number;
+}
+
+export const getUserSummary = () => api<UserSummary>(`${base}/summary`);
+
+export type SecuritySection = "admins-without-two-factor" | "unused-accounts" | "locked-accounts" | "unused-roles";
+
+export interface SecurityReportCounts {
+  adminsWithoutTwoFactor: number;
+  unusedAccounts: number;
+  lockedAccounts: number;
+  unusedRoles: number;
+  unusedDays: number;
+}
+
+export interface SecurityUserRow {
+  id: string;
+  email: string;
+  displayName: string;
+  roles: string[];
+  createdAt: string;
+  lastSignInAt: string | null;
+  /** Only for locked accounts. */
+  lockoutEnd: string | null;
+}
+
+export interface SecurityRoleRow {
+  id: string;
+  name: string;
+  description: string | null;
+}
+
+export interface SecurityPage<T> {
+  items: T[];
+  pageNumber: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}
+
+export const getSecurityReport = () => api<SecurityReportCounts>(`${base}/security-report`);
+
+export function getSecuritySection<T extends SecurityUserRow | SecurityRoleRow>(section: SecuritySection, page: number, pageSize = 20) {
+  return api<SecurityPage<T>>(`${base}/security-report/${section}?${new URLSearchParams({ page: String(page), pageSize: String(pageSize) })}`);
+}
