@@ -62,7 +62,10 @@ internal sealed record UserInput(Guid? ExistingId, string? Email, string? Displa
 
 internal static class UserMapping
 {
-    public static bool IsDisabled(AdminUser user) => user.LockoutEnd == DateTimeOffset.MaxValue;
+    /// <summary>The lockout end of a disabled account (locked out forever). Queries compare against this too.</summary>
+    public static readonly DateTimeOffset DisabledLockoutEnd = DateTimeOffset.MaxValue;
+
+    public static bool IsDisabled(AdminUser user) => user.LockoutEnd == DisabledLockoutEnd;
 
     public static bool IsInvited(AdminUser user) => user.InvitedAt is not null && user.PasswordHash is null;
 

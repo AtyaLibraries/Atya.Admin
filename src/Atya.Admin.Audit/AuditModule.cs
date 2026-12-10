@@ -59,6 +59,7 @@ public sealed class AuditModule : IAdminModule
     {
         ArgumentNullException.ThrowIfNull(group);
         group.MapGet("/", AuditEndpoints.ListAsync).RequirePermission(ReadPermission);
+        group.MapGet("/sign-ins", SignInReport.GetAsync).RequirePermission(ReadPermission);
         group.MapGet("/actions", AuditEndpoints.Actions).RequirePermission(ReadPermission);
         group.MapGet("/{id:long}", AuditEndpoints.GetAsync).RequirePermission(ReadPermission);
     }
