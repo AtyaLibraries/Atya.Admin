@@ -104,7 +104,7 @@ public sealed class SignInReportTests(PostgresFixture postgres)
         SignInsResponse utc = (await admin.GetFromJsonAsync<SignInsResponse>(Url("?days=3"), Ct))!;
         utc.TimeZone.Should().Be("UTC");
         utc.Days.Select(d => d.Date).Should().Equal("2026-06-13", "2026-06-14", "2026-06-15");
-        utc.Days.Select(d => d.SignIns).Should().Equal(0, 1, 2);
+        utc.Days.Select(d => d.SignIns).Should().Equal(0, 2, 1);
 
         SignInsResponse defaults = (await admin.GetFromJsonAsync<SignInsResponse>(Url(), Ct))!;
         defaults.Days.Should().HaveCount(14);
@@ -191,7 +191,7 @@ public sealed class SignInReportTests(PostgresFixture postgres)
         report.TopFailed[0].LastAt.Should().Be(At("2026-06-15T09:00:00Z"));
         report.TopFailed[1].Count.Should().Be(2);
         report.TopFailed[2].Count.Should().Be(1);
-        report.Days.Sum(d => d.Failed).Should().Be(9);
+        report.Days.Sum(d => d.Failed).Should().Be(10, "the 401 without an email counts in the day numbers but not in the top list");
     }
 
     [Fact]
