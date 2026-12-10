@@ -30,6 +30,10 @@ public sealed class DashboardTests(E2EFixture fixture) : BrowserTest(fixture)
         await Expect(Page.GetByRole(AriaRole.Link, new() { NameRegex = new Regex(@"^Failed sign-ins today [1-9]\d*") })).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Link, new() { NameRegex = new Regex(@"^Users [1-9]\d*") })).ToBeVisibleAsync();
 
+        // The cards filter the audit log by the sign-in actions (search matches the action name), so two-factor and passkey sign-ins are included.
+        await Expect(Page.GetByRole(AriaRole.Link, new() { NameRegex = new Regex(@"^Sign-ins today") })).ToHaveAttributeAsync("href", new Regex(@"/audit\?search=auth\.login&outcome=succeeded&from=\d{4}-\d{2}-\d{2}$"));
+        await Expect(Page.GetByRole(AriaRole.Link, new() { NameRegex = new Regex(@"^Failed sign-ins today") })).ToHaveAttributeAsync("href", new Regex(@"/audit\?search=auth\.login&outcome=failed&from=\d{4}-\d{2}-\d{2}$"));
+
         // The chart: one focusable day per entry, today last, with the same numbers.
         ILocator days = Page.GetByRole(AriaRole.Img, new() { NameRegex = new Regex(@": \d+ sign-ins, \d+ failed$") });
         await Expect(days).ToHaveCountAsync(14);

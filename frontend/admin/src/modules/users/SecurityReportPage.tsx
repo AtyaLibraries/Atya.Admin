@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { ShieldCheck } from "lucide-react";
 import { useCan } from "../../auth/AuthContext";
@@ -72,6 +72,7 @@ function SectionPanel({ def, counts, canUsers, canRoles, onLoaded }: { def: Sect
   const [data, setData] = useState<SecurityPage<SecurityUserRow | SecurityRoleRow> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [token, setToken] = useState(0);
+  const firstLoad = useRef(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,7 +81,11 @@ function SectionPanel({ def, counts, canUsers, canRoles, onLoaded }: { def: Sect
       .then((r) => {
         if (!cancelled) {
           setData(r);
-          onLoaded();
+          // Only a section's first load can move the layout under the anchor; paging must not re-scroll.
+          if (firstLoad.current) {
+            firstLoad.current = false;
+            onLoaded();
+          }
         }
       })
       .catch((f: unknown) => !cancelled && setError(f instanceof Error ? f.message : "Unknown error"));
@@ -159,8 +164,24 @@ export function SecurityReportPage() {
     };
   }, [token]);
 
-  // Content above the target changes height while sections load, so scroll again after each one.
+  // Content above the target changes height while sections load, so scroll again after each section's first load,
+  // until the user scrolls or interacts. A new hash always scrolls.
+  const interacted = useRef(false);
+  const lastHash = useRef<string | null>(null);
   useEffect(() => {
+    const mark = () => {
+      interacted.current = true;
+    };
+    const events = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+    events.forEach((e) => window.addEventListener(e, mark, { passive: true }));
+    return () => events.forEach((e) => window.removeEventListener(e, mark));
+  }, []);
+  useEffect(() => {
+    if (lastHash.current !== hash) {
+      lastHash.current = hash;
+      interacted.current = false;
+    }
+    if (interacted.current) return;
     const id = decodeURIComponent(hash.replace(/^#/, ""));
     if (id) document.getElementById(id)?.scrollIntoView({ block: "start" });
   }, [hash, counts, loadedCount]);

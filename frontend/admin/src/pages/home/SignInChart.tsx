@@ -13,7 +13,8 @@ const parse = (date: string) => new Date(`${date}T00:00:00Z`);
 function niceMax(value: number) {
   if (value <= 4) return 4;
   const step = 10 ** Math.floor(Math.log10(value));
-  return Math.ceil(value / step) * step;
+  const max = Math.ceil(value / step) * step;
+  return max % 2 === 0 ? max : max + 1; // the middle tick must be a whole number
 }
 
 /** Grouped bars per day: solid = sign-ins, hatched = failed. Plain SVG; values on hover/focus and in a data table. */

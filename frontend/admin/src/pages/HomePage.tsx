@@ -66,8 +66,8 @@ function SignInCards({ report }: { report: SignInReport }) {
   const from = today?.date ?? "";
   return (
     <>
-      <Card to={`/audit?action=auth.login&outcome=succeeded&from=${from}`} label="Sign-ins today" value={today?.signIns ?? 0} />
-      <Card to={`/audit?outcome=failed&from=${from}`} label="Failed sign-ins today" value={today?.failed ?? 0} />
+      <Card to={`/audit?search=auth.login&outcome=succeeded&from=${from}`} label="Sign-ins today" value={today?.signIns ?? 0} />
+      <Card to={`/audit?search=auth.login&outcome=failed&from=${from}`} label="Failed sign-ins today" value={today?.failed ?? 0} />
     </>
   );
 }
