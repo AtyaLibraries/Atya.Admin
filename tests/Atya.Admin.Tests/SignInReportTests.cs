@@ -220,7 +220,8 @@ public sealed class SignInReportTests(PostgresFixture postgres)
         using HttpClient plain = await SignInAsync(factory, "plain@example.test");
         (await plain.GetAsync(Url(), Ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         using HttpClient reader = await SignInAsync(factory, "reader@example.test");
-        (await reader.GetAsync(Url(), Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        HttpResponseMessage ok = await reader.GetAsync(Url(), Ct);
+        ok.StatusCode.Should().Be(HttpStatusCode.OK, await ok.Content.ReadAsStringAsync(Ct));
     }
 
     private static DateTimeOffset At(string utc) => DateTimeOffset.Parse(utc, System.Globalization.CultureInfo.InvariantCulture);
