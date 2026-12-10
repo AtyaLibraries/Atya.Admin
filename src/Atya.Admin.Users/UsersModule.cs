@@ -38,6 +38,12 @@ public sealed class UsersModule : IAdminModule
     /// <summary>Delete users permanently.</summary>
     public const string DeletePermission = "users.delete";
 
+    /// <summary>View the security report.</summary>
+    public const string SecurityReadPermission = "users.security.read";
+
+    /// <summary>Setting: days without sign-in after which an account counts as unused in the security report.</summary>
+    public const string UnusedDaysSetting = "users.security.unused-days";
+
     /// <summary>Setting: page size of the user list when the request gives none.</summary>
     public const string DefaultPageSizeSetting = "users.list.default-page-size";
 
@@ -70,6 +76,16 @@ public sealed class UsersModule : IAdminModule
         contributions.Permission(new PermissionDefinition(WritePermission, "Manage users", IsDangerous: true));
         contributions.Permission(new PermissionDefinition(DeletePermission, "Delete users", IsDangerous: true));
         contributions.Permission(new PermissionDefinition(AdvancedPermission, "View and edit account internals", IsDangerous: true));
+        contributions.Permission(new PermissionDefinition(SecurityReadPermission, "View the security report", IsDangerous: true));
+        contributions.Setting(new SettingDefinition(
+            UnusedDaysSetting,
+            "Unused after (days)",
+            SettingType.Integer,
+            90L,
+            Description: "An enabled account that has not signed in for this many days is listed as unused in the security report.",
+            Group: "Security report",
+            Min: 7,
+            Max: 3650));
         contributions.Setting(new SettingDefinition(
             DefaultPageSizeSetting,
             "Default page size",
@@ -80,6 +96,7 @@ public sealed class UsersModule : IAdminModule
             Min: 5,
             Max: 100));
         contributions.Navigation(new NavigationItem("users.list", "Users", "/users", Icon: "users", Group: "Access", Order: 10, Permission: ReadPermission));
+        contributions.Navigation(new NavigationItem("users.security", "Security report", "/security-report", Icon: "shield-alert", Group: "Access", Order: 30, Permission: SecurityReadPermission));
     }
 
     /// <inheritdoc />
@@ -87,6 +104,9 @@ public sealed class UsersModule : IAdminModule
     {
         ArgumentNullException.ThrowIfNull(group);
         group.MapGet("/", ListAsync).RequirePermission(ReadPermission);
+        group.MapGet("/summary", UserSecurityEndpoints.SummaryAsync).RequirePermission(ReadPermission);
+        group.MapGet("/security-report", UserSecurityEndpoints.ReportAsync).RequirePermission(SecurityReadPermission);
+        group.MapGet("/security-report/{section}", UserSecurityEndpoints.SectionAsync).RequirePermission(SecurityReadPermission);
         group.MapGet("/profile-fields", UserProfileEndpoints.DefinitionsAsync).RequirePermission(ReadPermission);
         group.MapGet("/me/profile", UserProfileEndpoints.GetMineAsync).AllowSelfService("Acts only on the signed-in user's own profile.");
         group.MapPut("/me/profile", UserProfileEndpoints.SaveMineAsync).AllowSelfService("Acts only on the signed-in user's own profile.").Audited("users.profile.self-update");

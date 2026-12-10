@@ -96,6 +96,7 @@ public sealed class SettingsEndpointTests(PostgresFixture postgres)
         list.Select(s => s.Key).Should().Equal(
             ShowEnvironmentKey,
             PageSizeKey,
+            UsersModule.UnusedDaysSetting,
             FlagKey,
             ModeKey,
             NotesKey,

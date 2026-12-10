@@ -15,6 +15,26 @@ public sealed class AccessibilityTests(E2EFixture fixture) : BrowserTest(fixture
     public async Task Home_page() => await AuditAsync("/", Heading("Home"));
 
     [Fact]
+    public async Task Home_dashboard_with_data_table()
+    {
+        await SignInAsync();
+        await Expect(Page.GetByRole(AriaRole.Img, new() { NameRegex = new System.Text.RegularExpressions.Regex(@": \d+ sign-ins, \d+ failed$") })).ToHaveCountAsync(14);
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Show data table" }).ClickAsync();
+        await RunAxeAsync();
+    }
+
+    [Fact]
+    public async Task Security_report()
+    {
+        await SignInAsync();
+        await GoToAsync("/security-report");
+        await Expect(Heading("Security report")).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Region, new() { NameRegex = new System.Text.RegularExpressions.Regex("^Unused roles") })).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Status)).ToHaveCountAsync(0); // every section finished loading
+        await RunAxeAsync();
+    }
+
+    [Fact]
     public async Task System_page() => await AuditAsync("/system", Heading("System"));
 
     [Fact]
