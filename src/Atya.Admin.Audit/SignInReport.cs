@@ -100,16 +100,18 @@ internal static class SignInReport
         DateTimeOffset from = new(periodStart, TimeSpan.Zero);
         DateTimeOffset to = new(periodEnd, TimeSpan.Zero);
         string[] failedActions = FailedActions;
+#pragma warning disable CA1304, CA1311 // translated to SQL lower(); no .NET culture is involved
         var top = await db.Entries.AsNoTracking()
             .Where(e => failedActions.Contains(e.Action) && e.StatusCode == 401 && e.ActorEmail != null && e.ActorEmail != string.Empty
                 && e.OccurredAt >= from && e.OccurredAt < to)
-            .GroupBy(e => e.ActorEmail!.ToLowerInvariant())
+            .GroupBy(e => e.ActorEmail!.ToLower())
             .Select(g => new { Email = g.Key, Count = g.Count(), LastAt = g.Max(e => e.OccurredAt) })
             .OrderByDescending(g => g.Count)
             .ThenBy(g => g.Email)
             .Take(TopFailedLimit)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+#pragma warning restore CA1304, CA1311
 
         return Results.Ok(new SignInsResponse(zoneId, rows, top.Select(t => new FailedSignInResponse(t.Email, t.Count, t.LastAt)).ToList()));
     }
