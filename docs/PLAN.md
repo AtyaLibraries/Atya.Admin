@@ -17,7 +17,7 @@ Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture p
 | 7. Hardening | Done | #8 — wave 1 (#53, #54) and wave 2 (#33 two-factor, #55 passkeys, #56 e2e + axe) merged; CI green: build-test 321, fresh-app-proof, e2e 21; owner verified; #34 backlog |
 | 8. Email and account emails | Done | #57 (#58 email module, #59 invitations, #60 forgot password, #61 email verification, #62 security alerts, #67 template editor); merged, CI green: build-test 446, e2e 27, fresh-app-proof; owner verified |
 | 9. Active sessions | Done | #63 (#64 session registry: #68 backend, #69 UI; contract docs/steps/step-9-sessions.md); merged, CI green: build-test 464, e2e 28, fresh-app-proof; owner verified |
-| 10. Custom profile fields | In progress | #65 (#66: #70 backend, #71 UI; contract docs/steps/step-10-profile-fields.md); merged, CI green: build-test 505, e2e 30, fresh-app-proof; owner check pending |
+| 10. Custom profile fields | Done | #65 (#66: #70 backend, #71 UI; contract docs/steps/step-10-profile-fields.md); merged, CI green: build-test 505, e2e 30, fresh-app-proof; owner verified |
 
 Board: https://github.com/orgs/AtyaLibraries/projects/7
 
