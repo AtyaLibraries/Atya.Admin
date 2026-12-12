@@ -82,7 +82,9 @@ Replace `Program.cs`:
 using Atya.Admin;
 using Atya.Admin.Access;
 using Atya.Admin.Audit;
+using Atya.Admin.Authorization;
 using Atya.Admin.Email;
+using Atya.Admin.Modules;
 using Atya.Admin.Settings;
 using Atya.Admin.SystemInfo;
 using Atya.Admin.Users;
@@ -95,7 +97,8 @@ builder.Services.AddAtyaAdmin(admin => admin
     .AddModule<AccessModule>()
     .AddModule<SettingsModule>()
     .AddModule<AuditModule>()
-    .AddModule<EmailModule>());
+    .AddModule<EmailModule>()
+    .AddModule<NotesModule>());
 
 WebApplication app = builder.Build();
 
@@ -106,6 +109,34 @@ app.MapStaticAssets();
 app.MapAtyaAdmin();
 
 await app.RunAsync();
+
+// A module of your own, with a page declared in C# (see "Declaring pages"). No Node.js needed.
+public sealed class NotesModule : IAdminModule
+{
+    public AdminModuleDescriptor Descriptor { get; } = new("notes", "Notes");
+
+    public void ConfigureServices(IServiceCollection services) { }
+
+    public void Contribute(IAdminContributions contributions)
+    {
+        contributions.Permission(new PermissionDefinition("notes.read", "View notes"));
+        contributions.Navigation(new NavigationItem("notes.list", "Notes", "/notes", Group: "My app", Permission: "notes.read"));
+        contributions.Page(AdminPage.List<Note>("notes.list", "/notes", "Notes", "notes.read")
+            .From("/")
+            .Column(n => n.Title, "Title", sortable: false)
+            .Column(n => n.CreatedOn, "Created", sortable: false));
+    }
+
+    // GET /api/admin/notes: a declared list reads this page shape.
+    public void MapEndpoints(RouteGroupBuilder group) =>
+        group.MapGet("/", () =>
+        {
+            Note[] notes = [new("Hello from my module", new DateOnly(2026, 1, 1))];
+            return new { items = notes, pageNumber = 1, pageSize = 20, totalCount = notes.Length, totalPages = 1 };
+        }).RequirePermission("notes.read");
+}
+
+public sealed record Note(string Title, DateOnly CreatedOn);
 ```
 
 Store the secrets (never in `appsettings.json`):
@@ -130,7 +161,7 @@ pwsh scripts/pack-local.ps1            # version 0.0.0-local.<timestamp>
 pwsh scripts/pack-local.ps1 -Version 3 # version 0.0.0-local.3
 ```
 
-Packages land in `artifacts/packages`; add that folder as a NuGet source (`dotnet nuget add source <path> -n atya-local`). The UI ships inside `Atya.Admin.Ui`; there is no npm package for third-party UI modules yet. The packages are MIT-licensed (see [LICENSE](LICENSE)).
+Packages land in `artifacts/packages`; add that folder as a NuGet source (`dotnet nuget add source <path> -n atya-local`). The UI ships inside `Atya.Admin.Ui`. The packages are MIT-licensed (see [LICENSE](LICENSE)).
 
 ## Production
 
@@ -167,7 +198,7 @@ public sealed class OrdersModule : IAdminModule
 builder.Services.AddAtyaAdmin(admin => admin.AddModule<OrdersModule>());
 ```
 
-UI side: add `frontend/admin/src/modules/orders/index.ts` with `defineAdminModule({ id: "orders", routes: [{ path: "/orders", component: OrdersPage }] })` and list it in `src/modules/registry.ts`. The page is shown only when the server reports the module.
+UI side: most pages need no frontend code, see [Declaring pages](#declaring-pages). A page that needs its own React component lives in this repository: add `frontend/admin/src/modules/orders/index.ts` with `defineAdminModule({ id: "orders", routes: [{ path: "/orders", component: OrdersPage }] })` and list it in `src/modules/registry.ts`. The page is shown only when the server reports the module.
 
 Startup fails with a coded error when the module set is wrong:
 
@@ -192,6 +223,62 @@ Startup fails with a coded error when the module set is wrong:
 | ADM0017 | A profile field is declared twice |
 | ADM0018 | A profile field definition is invalid (empty label, Min/Max/MaxLength/Options on the wrong type or out of range, undefined `EditableBy`) |
 | ADM0019 | Profile fields are declared but the Users module is not added |
+| ADM0020 | A page id is malformed or does not start with its module id, or a page id or route is declared twice |
+| ADM0021 | A page definition is invalid (see [Declaring pages](#declaring-pages)) |
+| ADM0022 | A page uses an endpoint its module does not map with that HTTP method |
+
+## Declaring pages
+
+A module can declare **list**, **detail** and **form** pages in `Contribute`. The admin UI draws them with its own components, so an app that only installs the packages gets pages without Node.js, and no module code runs in the browser. The endpoints are ordinary module endpoints with `RequirePermission` and, for writes, `.Audited(...)`.
+
+```csharp
+contributions.Page(AdminPage.List<OrderRow>("orders.list", "/orders", "Orders", "orders.read")
+    .From("/")                                          // GET /api/admin/orders, paged
+    .Column(o => o.Number, "Order")
+    .Column(o => o.Total, "Total", ValueFormat.Money("EUR"))
+    .Column(o => o.Status, "Status", ValueFormat.Badge(("open", Tone.Info), ("paid", Tone.Success)), sortable: false)
+    .Search("Search orders")
+    .Filter(o => o.Status, "Status", ["open", "paid", "cancelled"])
+    .DefaultSort(o => o.Number)
+    .RowLink("/orders/{id}")
+    .Create("New order", "/orders/new", "orders.write"));
+
+contributions.Page(AdminPage.Detail<OrderDetails>("orders.detail", "/orders/{id}", "Order {number}", "orders.read")
+    .From("/{id}")
+    .Field(o => o.Customer, "Customer")
+    .Action("Cancel order", HttpMethod.Post, "/{id}/cancel", "orders.write",
+        confirm: "Cancel this order?", dangerous: true)
+    .Edit("/orders/{id}/edit", "orders.write")
+    .Section("Lines", ListSection.Of<OrderLine>().From("/{id}/lines").Column(l => l.Product, "Product")));
+
+contributions.Page(AdminPage.Form<OrderInput>("orders.edit", "/orders/{id}/edit", "Edit order", "orders.write")
+    .Load("/{id}")
+    .Submit(HttpMethod.Put, "/{id}")                    // or POST
+    .Field(o => o.Customer, "Customer", maxLength: 200)
+    .Field(o => o.Total, "Total", min: 0, currency: "EUR")
+    .AfterSave("/orders/{id}"));
+```
+
+The demo module `products` in `samples/Atya.Admin.DemoHost` shows all of it.
+
+- **Keys** are chosen with expressions and are the JSON name of the property (camelCase, or `[JsonPropertyName]`). Nested properties are not allowed.
+- **Endpoints** are relative to the module's API group (`"/"`, `"/{id}"`). **Routes** are UI routes. The first segments `account`, `login`, `forgot-password`, `reset-password`, `accept-invite`, `confirm-email`, `users`, `roles`, `settings`, `audit`, `email`, `system`, `security-report` and the route `/` belong to the platform.
+- **Placeholders** `{name}` in a page route are route parameters. In endpoints they must be route parameters (a section may also use fields of the parent object). In row links, `Link` formats, the detail title, edit and after-action routes they resolve from route parameters, then from the fields of the row or object; in `AfterSave` also from the JSON response. Values are URL-encoded and never treated as HTML.
+- **Formats:** `Text`, `Number(decimals)`, `Money("EUR")`, `Date`, `DateTime`, `YesNo`, `Badge((value, Tone)...)`, `Link(route)` and `User(labelExpr)` (a user id linked to the user page). Without a format the property type decides.
+- **Form inputs** follow the property type: `string` is text (`multiline: true` for a long box), integers and decimals are numbers (money with `currency:`), `DateOnly` is a date, `bool` is yes/no, anything with `options:` is a choice. A field is required by default when its property is not nullable (never for `bool`); set `required:` to change it.
+
+### Data contract
+
+| Page | Request | Answer |
+|---|---|---|
+| List | `GET endpoint?page=&pageSize=&search=&sort={key}&dir=asc\|desc&{filterKey}=`; a date range sends `{key}From` and `{key}To` as `yyyy-MM-dd`, yes/no sends `true`/`false` | `{ items, pageNumber, pageSize, totalCount, totalPages }` |
+| Detail | `GET endpoint` | one object; `404` shows "Not found" |
+| Form | optional `GET` to load; `POST`/`PUT` the fields as JSON (dates `yyyy-MM-dd`, empty optional fields `null`) | `2xx` opens `AfterSave`; `400` with `errors` marks the fields; `409`/`403` show an alert |
+| Action | the method, without a body | `2xx` reloads or follows `after`; errors show `detail` |
+
+### Startup checks
+
+Mistakes stop the app at startup: **ADM0020** (page id not `{moduleId}.{name}` in lowercase kebab segments, or a duplicate id or route), **ADM0021** (invalid or reserved route, undeclared permission, empty title or label, a list without columns or a form without fields, a format that does not fit the property type, a choice without options, an unresolvable placeholder, `Money` without a three-letter currency) and **ADM0022** (a page calls an endpoint its own module does not map with that method; `{id}` matches `{id:guid}`).
 
 ## Permissions
 

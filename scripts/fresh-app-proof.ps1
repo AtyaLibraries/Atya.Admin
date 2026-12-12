@@ -28,7 +28,7 @@ Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 $packageVersion = "0.0.0-local.$Version"
 $feedDir = Join-Path $root 'artifacts/packages'
-$expectedModules = @('system', 'users', 'access', 'settings', 'audit', 'email')
+$expectedModules = @('system', 'users', 'access', 'settings', 'audit', 'email', 'notes')
 $packages = @('Atya.Admin.AspNetCore', 'Atya.Admin.Ui', 'Atya.Admin.Users', 'Atya.Admin.Access', 'Atya.Admin.Settings', 'Atya.Admin.Audit', 'Atya.Admin.Email', 'Atya.Admin.SystemInfo')
 
 $connectionString = $env:ATYA_PROOF_CONNECTION_STRING
@@ -170,6 +170,20 @@ try {
         $missing = @($expectedModules | Where-Object { $_ -notin $ids })
         if ($missing.Count -gt 0) { throw "Manifest is missing modules: $($missing -join ', '). Found: $($ids -join ', ')." }
         Write-Host "OK  manifest lists $($ids -join ', ')"
+
+        $page = @($manifest.pages | Where-Object { $_.id -eq 'notes.list' })
+        if ($page.Count -ne 1) { throw 'Manifest does not list the page notes.list declared in Program.cs.' }
+        if ($page[0].type -ne 'list' -or $page[0].route -ne '/notes' -or $page[0].list.endpoint -ne '/notes') {
+            throw "The page notes.list is not the declared list page: $($page[0] | ConvertTo-Json -Depth 6 -Compress)"
+        }
+        Write-Host 'OK  manifest lists the page notes.list'
+
+        $notes = Invoke-WebRequest -Uri "$baseUrl/api/admin$($page[0].list.endpoint)?page=1&pageSize=20" -WebSession $session -Headers $headers -SkipHttpErrorCheck
+        if ($notes.StatusCode -ne 200) { throw "The endpoint of notes.list returned $($notes.StatusCode)." }
+        $shape = $notes.Content | ConvertFrom-Json
+        $missingKeys = @('items', 'pageNumber', 'pageSize', 'totalCount', 'totalPages' | Where-Object { $_ -notin $shape.PSObject.Properties.Name })
+        if ($missingKeys.Count -gt 0 -or @($shape.items).Count -ne $shape.totalCount) { throw "The endpoint of notes.list did not answer in the page shape: $($notes.Content)" }
+        Write-Host 'OK  the page endpoint answers 200 with the page shape'
 
         $audit = Invoke-RestMethod -Uri "$baseUrl/api/admin/audit?pageSize=50" -WebSession $session -Headers $headers
         $entry = @($audit.items | Where-Object { $_.action -eq 'auth.login' -and $_.actorEmail -eq $adminEmail -and $_.outcome -eq 'succeeded' })

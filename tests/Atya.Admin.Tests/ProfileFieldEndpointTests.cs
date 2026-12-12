@@ -444,7 +444,7 @@ public sealed class ProfileFieldEndpointTests(PostgresFixture postgres)
     {
         var original = (AdminManifest)services.Single(s => s.ServiceType == typeof(AdminManifest)).ImplementationInstance!;
         List<AdminProfileFieldInfo> fields = original.ProfileFields.Concat(ExtraFields.Select(f => new AdminProfileFieldInfo(DemoModuleId, f))).ToList();
-        var manifest = new AdminManifest(original.ModuleInstances, original.Modules, original.Navigation, original.Permissions, original.Settings, original.EmailTemplates, fields);
+        var manifest = new AdminManifest(original.ModuleInstances, original.Modules, original.Navigation, original.Permissions, original.Settings, original.EmailTemplates, fields, original.Pages);
 
         services.RemoveAll<AdminManifest>();
         services.RemoveAll<IAdminManifest>();

@@ -1,8 +1,11 @@
 using System.Text.RegularExpressions;
 using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Atya.Admin.Modules;
 
@@ -17,15 +20,42 @@ internal sealed class AdminEndpointMetadata
 internal sealed record AdminModuleEndpointMetadata(string ModuleId);
 
 /// <summary>
-/// ADM0006: finds admin endpoints that share method and route, and host endpoints placed under the admin API prefix.
+/// Runs <see cref="AdminEndpointValidator"/> once the request pipeline is built, before the server accepts requests.
+/// A hosted service runs too early: <c>WebApplication</c> publishes its endpoints only when the pipeline is built.
+/// </summary>
+internal sealed class AdminEndpointStartupFilter : IStartupFilter
+{
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        next(app);
+
+        if (app.ApplicationServices.GetService<EndpointDataSource>() is { } endpoints)
+        {
+            IAdminManifest manifest = app.ApplicationServices.GetRequiredService<IAdminManifest>();
+            AdminEndpointValidator.Validate(
+                endpoints,
+                AdminEndpointRouteBuilderExtensions.ApiPrefix,
+                manifest.Permissions.Select(p => p.Name).ToList(),
+                manifest.Pages);
+        }
+    };
+}
+
+/// <summary>
+/// ADM0006, ADM0009, ADM0014 and ADM0022: finds admin endpoints that share method and route, and host endpoints placed under the admin API prefix.
 /// </summary>
 internal static partial class AdminEndpointValidator
 {
     [GeneratedRegex(@"\{[^}]*\}", RegexOptions.CultureInvariant)]
     private static partial Regex RouteParameter();
 
-    public static void Validate(EndpointDataSource endpoints, string apiPrefix, IReadOnlyCollection<string>? declaredPermissions = null)
+    public static void Validate(
+        EndpointDataSource endpoints,
+        string apiPrefix,
+        IReadOnlyCollection<string>? declaredPermissions = null,
+        IReadOnlyList<AdminPageInfo>? pages = null)
     {
+        var moduleEndpoints = new HashSet<(string ModuleId, string Method, string Pattern)>();
         var declared = declaredPermissions is null ? null : new HashSet<string>(declaredPermissions, StringComparer.Ordinal);
         var seen = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -49,6 +79,10 @@ internal static partial class AdminEndpointValidator
             if (endpoint.Metadata.GetMetadata<AdminModuleEndpointMetadata>() is { } module)
             {
                 ValidatePermissions(endpoint, module.ModuleId, declared);
+                foreach (string method in endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["*"])
+                {
+                    moduleEndpoints.Add((module.ModuleId, method.ToUpperInvariant(), pattern));
+                }
             }
 
             IEnumerable<string> methods = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["*"];
@@ -60,6 +94,29 @@ internal static partial class AdminEndpointValidator
                     throw new AdminConfigurationException(
                         AdminErrorIds.RouteConflict,
                         $"Two admin endpoints handle {key}: '{seen[key]}' and '{endpoint.DisplayName}'.");
+                }
+            }
+        }
+
+        ValidatePageEndpoints(apiPrefix, pages ?? [], moduleEndpoints);
+    }
+
+    /// <summary>ADM0022: every endpoint a page uses is mapped by the page's own module with that method.</summary>
+    private static void ValidatePageEndpoints(
+        string apiPrefix,
+        IReadOnlyList<AdminPageInfo> pages,
+        HashSet<(string ModuleId, string Method, string Pattern)> moduleEndpoints)
+    {
+        foreach ((string moduleId, AdminPageDefinition page) in pages)
+        {
+            foreach ((string method, string endpoint) in PagePaths.Endpoints(page))
+            {
+                string pattern = Normalize(apiPrefix + PagePaths.ApiPath(moduleId, endpoint));
+                if (!moduleEndpoints.Contains((moduleId, method, pattern)) && !moduleEndpoints.Contains((moduleId, "*", pattern)))
+                {
+                    throw new AdminConfigurationException(
+                        AdminErrorIds.UnknownPageEndpoint,
+                        $"Page '{page.Id}' uses {method} '{endpoint}', but module '{moduleId}' maps no such endpoint. Map it in MapEndpoints or fix the page.");
                 }
             }
         }

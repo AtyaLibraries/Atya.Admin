@@ -17,7 +17,8 @@ builder.Services.AddAtyaAdmin(admin => admin
     .AddModule<SettingsModule>()
     .AddModule<AuditModule>()
     .AddModule<EmailModule>()
-    .AddModule<DemoProfileModule>());
+    .AddModule<DemoProfileModule>()
+    .AddModule<DemoProductsModule>());
 
 WebApplication app = builder.Build();
 
