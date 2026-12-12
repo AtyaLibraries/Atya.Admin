@@ -18,7 +18,7 @@ Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture p
 | 8. Email and account emails | Done | #57 (#58 email module, #59 invitations, #60 forgot password, #61 email verification, #62 security alerts, #67 template editor); merged, CI green: build-test 446, e2e 27, fresh-app-proof; owner verified |
 | 9. Active sessions | Done | #63 (#64 session registry: #68 backend, #69 UI; contract docs/steps/step-9-sessions.md); merged, CI green: build-test 464, e2e 28, fresh-app-proof; owner verified |
 | 10. Custom profile fields | Done | #65 (#66: #70 backend, #71 UI; contract docs/steps/step-10-profile-fields.md); merged, CI green: build-test 505, e2e 30, fresh-app-proof; owner verified |
-| 11. Dashboard and security report | In progress | #72 (#73 backend, #74 UI; contract docs/steps/step-11-dashboard.md); merged, CI green: build-test 518, e2e 34, fresh-app-proof; owner check pending |
+| 11. Dashboard and security report | Done | #72 (#73 backend, #74 UI; contract docs/steps/step-11-dashboard.md); merged, CI green: build-test 518, e2e 34, fresh-app-proof; owner verified |
 | 12. Your own admin pages | Not started | #75; design approved by the owner before any code |
 | 13. Production setup | Not started | #76 |
 | 14. Pilot app | Not started | #77; needs Step 12; the owner picks the app |
