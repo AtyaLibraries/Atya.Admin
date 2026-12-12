@@ -1,6 +1,6 @@
 # Step 12 — Your own admin pages: design
 
-Status: **proposal, waiting for the owner's approval.** No code until it is approved.
+Status: **approved by the owner on 2026-12-13** (option C). Contract: [docs/steps/step-12-declared-pages.md](../steps/step-12-declared-pages.md).
 
 ## The problem
 
