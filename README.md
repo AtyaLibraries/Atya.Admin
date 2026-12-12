@@ -2,7 +2,7 @@
 
 A modular admin platform for new ASP.NET Core 10 applications: React admin UI (Arcline design system), ASP.NET Core Identity login, PostgreSQL with one schema per module.
 
-> Status: **MVP complete (Steps 0–7); Steps 8 (email), 9 (active sessions) and 10 (custom profile fields) done, and 11 (dashboard and security report) done. Next: Step 12 (your own admin pages).** Plan: [docs/PLAN.md](docs/PLAN.md) · Board: [Atya.Admin project](https://github.com/orgs/AtyaLibraries/projects/7)
+> Status: **MVP complete (Steps 0–7); Steps 8 (email), 9 (active sessions), 10 (custom profile fields) and 11 (dashboard and security report) done. Next: Step 12 (your own admin pages).** Plan: [docs/PLAN.md](docs/PLAN.md) · Board: [Atya.Admin project](https://github.com/orgs/AtyaLibraries/projects/7)
 
 ## Repository layout
 
