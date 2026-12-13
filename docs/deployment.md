@@ -223,7 +223,7 @@ Back up the whole database. `identity.data_protection_keys` must be part of ever
 
 ## Upgrading
 
-1. Read the changelog.
+1. Read what changed in the new version (its release notes, or the commit history until releases are published).
 2. Back up the database.
 3. Apply the SQL scripts of the new version.
 4. Deploy the app.

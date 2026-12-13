@@ -56,15 +56,25 @@ internal static class AdminDataProtection
 
     // UnprotectKeysWithAnyCertificate needs the certificate at registration time, before configuration exists, and the options type it
     // fills is not public. So: take that type from what the method registers, and run the method again once the certificate is known.
+    /// <summary>Whether certificate decryption could be wired; false only if ASP.NET Core changed its internal options type.</summary>
+    internal static bool CertificateDecryptionSupported { get; private set; } = true;
+
     private static void AddDecryption(IServiceCollection services)
     {
         var probe = new ServiceCollection();
         probe.AddDataProtection().UnprotectKeysWithAnyCertificate();
-        Type decryptionOptions = probe
+        Type? decryptionOptions = probe
             .Select(descriptor => descriptor.ServiceType)
             .Where(type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IConfigureOptions<>))
             .Select(type => type.GenericTypeArguments[0])
-            .Single(type => type.Name == "XmlKeyDecryptionOptions");
+            .SingleOrDefault(type => type.Name == "XmlKeyDecryptionOptions");
+
+        // Only apps with a certificate depend on this internal type: if a future ASP.NET Core renames it, they fail with ADM0023, nobody else.
+        CertificateDecryptionSupported = decryptionOptions is not null;
+        if (decryptionOptions is null)
+        {
+            return;
+        }
 
         services.AddSingleton(
             typeof(IConfigureOptions<>).MakeGenericType(decryptionOptions),
@@ -119,6 +129,11 @@ internal sealed class AdminKeyCertificate : IDisposable
         if (!settings.PersistKeysToDatabase || !settings.HasCertificate)
         {
             return null;
+        }
+
+        if (!AdminDataProtection.CertificateDecryptionSupported)
+        {
+            throw Invalid("This version of ASP.NET Core does not let the platform read certificate-encrypted keys. Remove the certificate settings or update Atya.Admin.");
         }
 
         if (!string.IsNullOrWhiteSpace(settings.CertificatePath) && !string.IsNullOrWhiteSpace(settings.CertificateThumbprint))
