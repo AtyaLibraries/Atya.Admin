@@ -345,7 +345,7 @@ int max = await settings.GetAsync<int>("orders.checkout.max-items", cancellation
 - **No secrets.** Values are stored unencrypted and shown to administrators; keys containing `password`, `secret`, `token`, `apikey`, `connectionstring` or `private-key` are refused. Keep secrets in configuration, user secrets or a vault.
 - Saves use optimistic concurrency (`version`), and every save or reset writes a history row in the same transaction. Saving the current value changes nothing.
 - Values of settings that are no longer declared stay in the table and are ignored.
-- Single instance: stored values are cached in memory and the cache is dropped on every write on that server. With several servers, the others see a change after they restart.
+- Stored values are cached in memory. A write drops that server's cache at once; with several servers, the others read the values again within `Admin:CacheRefreshSeconds` (default 30; `0` turns the cache off). Email template customisations are cached the same way.
 
 ## Profile fields
 
@@ -387,7 +387,7 @@ audit.Note("Cancelled at the customer's request");
 
 ## Email
 
-Register `EmailModule` (after `SettingsModule` and `AuditModule`) to send email. Without it `IAdminEmailSender` is a no-op that logs a warning, so features that send email (invitations, password reset) still work in code but deliver nothing. The module owns the PostgreSQL schema `email` (table `deliveries`) and adds the **Email** page (permissions `email.read` and, for test emails, the dangerous `email.write`).
+Register `EmailModule` (after `SettingsModule` and `AuditModule`) to send email. Without it `IAdminEmailSender` is a no-op that logs a warning, so features that send email (invitations, password reset) still work in code but deliver nothing. The module owns the PostgreSQL schema `email` (delivery log, template customisations and their history, previews) and adds the **Email** page (permissions `email.read` and, for test emails, the dangerous `email.write`).
 
 ### Configuration
 
@@ -442,7 +442,7 @@ await email.SendAsync(new AdminEmail("orders.shipped", customer.Email, customer.
 - `SendAsync` checks the template and the values (an unknown template or a missing value throws `ArgumentException` naming the template and placeholder, never a value), writes a delivery row and queues the message. It never waits for SMTP and never throws for delivery problems. A background worker renders and sends: up to 3 attempts (waiting 1 s, then 5 s), then the row is `sent` or `failed`.
 - `IAdminEmailSender.IsEnabled` is true when an SMTP host is configured. The `email.delivery.enabled` setting is separate (the Email page's status card shows both).
 - **One-time links and codes** live only in `AdminEmail.Values` (in memory) and the delivered message. They are never logged, audited, stored in the delivery log or returned by an API; the error text kept in the log has every value removed.
-- The queue is in memory. A restart loses queued messages: rows still `queued` at startup become `failed` with "Interrupted by a restart.". Single instance, like Settings.
+- The queue is in memory, so a server that stops loses its queued messages. Several servers can share one database: each delivery row names the server that holds the message, that server renews a heartbeat on its `queued` rows every 30 seconds, and every server checks at startup and every minute for `queued` rows of **other** servers whose heartbeat is older than 2 minutes. Those become `failed` with "Interrupted by a restart.". So after a restart the lost rows are marked about 2 to 3 minutes later, and a row marked failed is never sent. Keep the servers' clocks synchronised (NTP): heartbeats are compared across servers.
 
 ### Delivery log
 
@@ -450,7 +450,7 @@ await email.SendAsync(new AdminEmail("orders.shipped", customer.Email, customer.
 
 ### Email templates
 
-Administrators with `email.templates.write` (dangerous) can customise any declared template (subject, HTML, plain text) under `/api/admin/email/templates`; the declared template stays the default and **Reset** returns to it. Rendering uses the customisation when there is one. A customisation may use only the template's declared placeholders plus `productName` and `recipientName`, and must still contain every declared placeholder in the HTML or the plain text (so a reset link cannot be removed). HTML is checked, never rewritten: `<script>`, `<iframe>`, `<object>`, `<embed>`, `<form>`, `<input>`, `<button>`, `<base>`, `<meta http-equiv>`, `on*` attributes and `javascript:`, `vbscript:` or `data:` URLs (except `data:image/*` in `src`) are refused. Limits: subject 200 characters on one line, HTML 100,000, text 20,000. Every saved version is kept (`/{key}/versions`), saves use the optimistic `version`, and audit entries (`email.templates.update`, `.reset`, `.test`) name the changed parts and the version, never the HTML. `POST /{key}/preview` renders a draft with sample values and returns a `previewId` (valid 5 minutes, for the caller only) for `GET /preview/{previewId}`, an HTML document served with its own restrictive headers (`default-src 'none'`, `sandbox`, same-origin framing) instead of the platform's; `POST /{key}/test` sends a draft to an address.
+Administrators with `email.templates.write` (dangerous) can customise any declared template (subject, HTML, plain text) under `/api/admin/email/templates`; the declared template stays the default and **Reset** returns to it. Rendering uses the customisation when there is one. A customisation may use only the template's declared placeholders plus `productName` and `recipientName`, and must still contain every declared placeholder in the HTML or the plain text (so a reset link cannot be removed). HTML is checked, never rewritten: `<script>`, `<iframe>`, `<object>`, `<embed>`, `<form>`, `<input>`, `<button>`, `<base>`, `<meta http-equiv>`, `on*` attributes and `javascript:`, `vbscript:` or `data:` URLs (except `data:image/*` in `src`) are refused. Limits: subject 200 characters on one line, HTML 100,000, text 20,000. Every saved version is kept (`/{key}/versions`), saves use the optimistic `version`, and audit entries (`email.templates.update`, `.reset`, `.test`) name the changed parts and the version, never the HTML. `POST /{key}/preview` renders a draft with sample values and returns a `previewId` (stored in the database, so any server can serve it; valid 5 minutes, for the caller only, the newest 20 per user) for `GET /preview/{previewId}`, an HTML document served with its own restrictive headers (`default-src 'none'`, `sandbox`, same-origin framing) instead of the platform's; `POST /{key}/test` sends a draft to an address.
 
 ## Module databases
 

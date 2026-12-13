@@ -36,6 +36,12 @@ internal sealed class EmailDeliveryRow
     public DateTimeOffset? SentAt { get; set; }
 
     public string? TraceId { get; set; }
+
+    /// <summary>The instance id of the server that holds the message in memory (see <see cref="EmailInstance"/>).</summary>
+    public string? Owner { get; set; }
+
+    /// <summary>When the owner last said it still holds the message.</summary>
+    public DateTimeOffset? HeartbeatAt { get; set; }
 }
 
 /// <summary>A customised email template (one row per template key). Overrides the declared default.</summary>
@@ -82,6 +88,18 @@ internal sealed class TemplateVersionRow
     public string ChangedByEmail { get; set; } = string.Empty;
 }
 
+/// <summary>A rendered preview document, kept until it expires and served only to the user who asked for it.</summary>
+internal sealed class TemplatePreviewRow
+{
+    public string Id { get; set; } = string.Empty;
+
+    public Guid UserId { get; set; }
+
+    public string Html { get; set; } = string.Empty;
+
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
 /// <summary>The Email module's tables, stored in the <c>email</c> schema.</summary>
 internal sealed class EmailDbContext(DbContextOptions<EmailDbContext> options) : DbContext(options)
 {
@@ -92,6 +110,8 @@ internal sealed class EmailDbContext(DbContextOptions<EmailDbContext> options) :
     public DbSet<TemplateOverrideRow> Overrides => Set<TemplateOverrideRow>();
 
     public DbSet<TemplateVersionRow> Versions => Set<TemplateVersionRow>();
+
+    public DbSet<TemplatePreviewRow> Previews => Set<TemplatePreviewRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -111,7 +131,23 @@ internal sealed class EmailDbContext(DbContextOptions<EmailDbContext> options) :
             entity.Property(row => row.CreatedAt).HasColumnName("created_at");
             entity.Property(row => row.SentAt).HasColumnName("sent_at");
             entity.Property(row => row.TraceId).HasColumnName("trace_id");
+            entity.Property(row => row.Owner).HasColumnName("owner");
+            entity.Property(row => row.HeartbeatAt).HasColumnName("heartbeat_at");
             entity.HasIndex(row => row.CreatedAt).HasDatabaseName("ix_deliveries_created_at");
+
+            // The heartbeat and the sweep only ever look at queued rows, a small part of the log.
+            entity.HasIndex(row => row.Owner).HasDatabaseName("ix_deliveries_queued").HasFilter("status = 'queued'");
+        });
+
+        modelBuilder.Entity<TemplatePreviewRow>(entity =>
+        {
+            entity.ToTable("template_previews");
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Id).HasColumnName("id");
+            entity.Property(row => row.UserId).HasColumnName("user_id");
+            entity.Property(row => row.Html).HasColumnName("html");
+            entity.Property(row => row.ExpiresAt).HasColumnName("expires_at");
+            entity.HasIndex(row => row.UserId).HasDatabaseName("ix_template_previews_user_id");
         });
 
         modelBuilder.Entity<TemplateOverrideRow>(entity =>
@@ -158,7 +194,7 @@ internal sealed class EmailDbContextDesignFactory : IDesignTimeDbContextFactory<
     }
 }
 
-/// <summary>Applies the email migrations at startup (see <see cref="IAdminModuleDatabase"/>) and then fails the rows a restart interrupted.</summary>
+/// <summary>Applies the email migrations at startup (see <see cref="IAdminModuleDatabase"/>) and then fails the rows a stopped server left behind.</summary>
 internal sealed class EmailModuleDatabase(IServiceScopeFactory scopeFactory, EmailRecovery recovery) : IAdminModuleDatabase
 {
     public string Schema => EmailDbContext.Schema;

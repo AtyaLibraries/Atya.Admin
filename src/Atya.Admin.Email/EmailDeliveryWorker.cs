@@ -18,20 +18,37 @@ internal sealed record EmailRetryPolicy(int MaxAttempts, IReadOnlyList<TimeSpan>
     public TimeSpan DelayBefore(int nextAttempt) => Delays.Count == 0 ? TimeSpan.Zero : Delays[Math.Min(nextAttempt - 2, Delays.Count - 1)];
 }
 
-/// <summary>Fails the rows a restart left <c>queued</c>: their messages lived in memory only and are gone.</summary>
-internal sealed partial class EmailRecovery(IServiceScopeFactory scopeFactory, TimeProvider time, ILogger<EmailRecovery> logger)
+/// <summary>This server's identity in the delivery log: a random id, new for every process.</summary>
+internal sealed class EmailInstance
+{
+    public string Id { get; } = Guid.NewGuid().ToString("N");
+}
+
+/// <summary>
+/// Who holds which queued email. The message lives only in its owner's memory, so several servers on one database must not touch each other's rows:
+/// each row names its owner, the owner keeps a heartbeat on it, and a sweep fails the rows whose owner stopped doing so.
+/// </summary>
+internal sealed partial class EmailRecovery(IServiceScopeFactory scopeFactory, EmailInstance instance, TimeProvider time, ILogger<EmailRecovery> logger)
 {
     internal const string InterruptedError = "Interrupted by a restart.";
 
-    // Rows queued by this process are never older than this, so a late recovery cannot touch them.
-    private readonly DateTimeOffset startedAt = time.GetUtcNow();
+    internal static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(1);
+    internal static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(2);
 
+    /// <summary>Fails the <c>queued</c> rows of other servers (or of no server) whose heartbeat is older than two minutes. Never this server's own rows.</summary>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>How many rows were failed.</returns>
     public async Task<int> RecoverAsync(CancellationToken cancellationToken)
     {
+        string self = instance.Id;
+        DateTimeOffset cutoff = time.GetUtcNow() - StaleAfter;
         await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
         EmailDbContext db = scope.ServiceProvider.GetRequiredService<EmailDbContext>();
+
+        // A row without a heartbeat was written before ownership existed: its age is the time since it was created.
         int count = await db.Deliveries
-            .Where(row => row.Status == EmailDeliveryStatus.Queued && row.CreatedAt < startedAt)
+            .Where(row => row.Status == EmailDeliveryStatus.Queued && (row.Owner == null || row.Owner != self) && (row.HeartbeatAt ?? row.CreatedAt) < cutoff)
             .ExecuteUpdateAsync(
                 set => set.SetProperty(row => row.Status, EmailDeliveryStatus.Failed).SetProperty(row => row.LastError, InterruptedError),
                 cancellationToken)
@@ -44,7 +61,39 @@ internal sealed partial class EmailRecovery(IServiceScopeFactory scopeFactory, T
         return count;
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "{Count} queued emails were interrupted by a restart and are marked failed.")]
+    /// <summary>Tells the other servers that this one still holds its queued rows.</summary>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>How many rows were updated.</returns>
+    public async Task<int> HeartbeatAsync(CancellationToken cancellationToken)
+    {
+        string self = instance.Id;
+        DateTimeOffset now = time.GetUtcNow();
+        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+        EmailDbContext db = scope.ServiceProvider.GetRequiredService<EmailDbContext>();
+        return await db.Deliveries
+            .Where(row => row.Status == EmailDeliveryStatus.Queued && row.Owner == self)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.HeartbeatAt, now), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Checks, in one conditional update, that a row is still <c>queued</c> and owned by this server, just before sending it.</summary>
+    /// <param name="id">The delivery id.</param>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns><see langword="false"/> when a sweep already failed the row: the email must not be sent.</returns>
+    public async Task<bool> ClaimAsync(long id, CancellationToken cancellationToken)
+    {
+        string self = instance.Id;
+        DateTimeOffset now = time.GetUtcNow();
+        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+        EmailDbContext db = scope.ServiceProvider.GetRequiredService<EmailDbContext>();
+        int claimed = await db.Deliveries
+            .Where(row => row.Id == id && row.Status == EmailDeliveryStatus.Queued && row.Owner == self)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.HeartbeatAt, now), cancellationToken)
+            .ConfigureAwait(false);
+        return claimed > 0;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Count} queued emails were left behind by a server that stopped and are marked failed.")]
     private static partial void LogRecovered(ILogger logger, int count);
 }
 
@@ -53,6 +102,7 @@ internal sealed partial class EmailDeliveryWorker(
     QueuedAdminEmailSender sender,
     IEmailTransport transport,
     EmailRecovery recovery,
+    EmailInstance instance,
     EmailTemplateStore templates,
     EmailRetryPolicy retry,
     IOptions<EmailOptions> options,
@@ -74,7 +124,8 @@ internal sealed partial class EmailDeliveryWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        Task recovering = RecoverWithRetryAsync(stoppingToken);
+        Task sweeping = SweepAsync(stoppingToken);
+        Task beating = RepeatAsync(EmailRecovery.HeartbeatInterval, recovery.HeartbeatAsync, LogHeartbeatFailed, stoppingToken);
         var inFlight = new List<Task>();
         try
         {
@@ -87,15 +138,43 @@ internal sealed partial class EmailDeliveryWorker(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // Stopping: what is not sent stays queued and is marked failed at the next start.
+            // Stopping: what is not sent stays queued. Its heartbeat ends here, so a sweep marks it failed two minutes from now.
         }
 
-        await Task.WhenAll(inFlight.Append(recovering)).ConfigureAwait(false);
+        await Task.WhenAll([.. inFlight, sweeping, beating]).ConfigureAwait(false);
+    }
+
+    /// <summary>One sweep at startup, then one every minute.</summary>
+    private async Task SweepAsync(CancellationToken stoppingToken)
+    {
+        await RecoverWithRetryAsync(stoppingToken).ConfigureAwait(false);
+        await RepeatAsync(EmailRecovery.SweepInterval, recovery.RecoverAsync, LogRecoveryFailed, stoppingToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Runs <paramref name="work"/> every <paramref name="interval"/> until the host stops; a failure is logged and the next turn tries again.</summary>
+    private async Task RepeatAsync(TimeSpan interval, Func<CancellationToken, Task<int>> work, Action<ILogger, Exception> failed, CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(interval, time, stoppingToken).ConfigureAwait(false);
+                await work(stoppingToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                failed(logger, exception);
+            }
+        }
     }
 
     /// <summary>
     /// The database may not be migrated yet when the host starts workers (migrations run in a later startup step);
-    /// <see cref="EmailModuleDatabase"/> recovers right after migrating, this covers hosts whose migrations were applied beforehand.
+    /// <see cref="EmailModuleDatabase"/> sweeps right after migrating, this covers hosts whose migrations were applied beforehand.
     /// </summary>
     private async Task RecoverWithRetryAsync(CancellationToken stoppingToken)
     {
@@ -180,6 +259,12 @@ internal sealed partial class EmailDeliveryWorker(
         {
             try
             {
+                if (!await recovery.ClaimAsync(email.DeliveryId, stoppingToken).ConfigureAwait(false))
+                {
+                    LogNotClaimed(logger, email.Template.Key, email.DeliveryId);
+                    return;
+                }
+
                 await transport.SendAsync(message, smtp, stoppingToken).ConfigureAwait(false);
                 await TryUpdateAsync(email.DeliveryId, EmailDeliveryStatus.Sent, attempt, null, stoppingToken, sentAt: time.GetUtcNow()).ConfigureAwait(false);
                 return;
@@ -218,7 +303,15 @@ internal sealed partial class EmailDeliveryWorker(
         {
             await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
             EmailDbContext db = scope.ServiceProvider.GetRequiredService<EmailDbContext>();
-            await db.Deliveries.Where(r => r.Id == id).ExecuteUpdateAsync(
+            IQueryable<EmailDeliveryRow> row = db.Deliveries.Where(r => r.Id == id);
+            if (status != EmailDeliveryStatus.Sent)
+            {
+                // A row a sweep failed stays failed. Only a message that really left may still be recorded as sent.
+                string self = instance.Id;
+                row = row.Where(r => r.Status == EmailDeliveryStatus.Queued && r.Owner == self);
+            }
+
+            await row.ExecuteUpdateAsync(
                 set =>
                 {
                     set.SetProperty(r => r.Status, status);
@@ -246,6 +339,12 @@ internal sealed partial class EmailDeliveryWorker(
     [LoggerMessage(Level = LogLevel.Error, Message = "Could not update delivery {DeliveryId} in the email delivery log.")]
     private static partial void LogLogWriteFailed(ILogger logger, long deliveryId, Exception exception);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Could not mark queued emails interrupted by a restart as failed.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The '{Template}' email (delivery {DeliveryId}) was not sent: it is no longer queued by this server.")]
+    private static partial void LogNotClaimed(ILogger logger, string template, long deliveryId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Could not mark queued emails left behind by a stopped server as failed.")]
     private static partial void LogRecoveryFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Could not update the heartbeat of this server's queued emails.")]
+    private static partial void LogHeartbeatFailed(ILogger logger, Exception exception);
 }

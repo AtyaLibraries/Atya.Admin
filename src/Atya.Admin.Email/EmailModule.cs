@@ -55,10 +55,13 @@ public sealed class EmailModule : IAdminModule
     public void ConfigureServices(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddOptions<AdminOptions>()
+            .Validate(admin => admin.CacheRefreshSeconds >= 0, "Admin:CacheRefreshSeconds must be 0 or more.");
         services.AddOptions<EmailOptions>().BindConfiguration(EmailOptions.SectionName);
         services.AddDbContext<EmailDbContext>((provider, options) =>
             AdminDatabase.Configure(options, provider, EmailDbContext.Schema));
         services.AddSingleton<IAdminModuleDatabase, EmailModuleDatabase>();
+        services.AddSingleton<EmailInstance>();
         services.AddSingleton<EmailRecovery>();
         services.TryAddSingleton(EmailRetryPolicy.Default);
         services.TryAddSingleton<IEmailTransport, MailKitEmailTransport>();

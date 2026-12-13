@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace Atya.Admin.Tests;
@@ -115,40 +116,6 @@ public sealed class EmailTemplateRulesTests
         Check(html: "<a href=\"{{link}}\">{{number}}</a>").Should().BeEmpty();
 
     [Fact]
-    public void Previews_expire_after_five_minutes_and_belong_to_one_user()
-    {
-        var clock = new MovableClock(DateTimeOffset.Parse("2026-12-08T10:00:00Z", CultureInfo.InvariantCulture));
-        var store = new PreviewStore(clock);
-
-        string id = store.Add("user-1", "<p>hello</p>");
-
-        id.Should().MatchRegex("^[0-9a-f]{32}$");
-        store.Get(id, "user-1").Should().Be("<p>hello</p>");
-        store.Get(id, "user-2").Should().BeNull("another user cannot read it");
-        store.Get("unknown", "user-1").Should().BeNull();
-        clock.Now = clock.Now.AddMinutes(4).AddSeconds(59);
-        store.Get(id, "user-1").Should().NotBeNull();
-        clock.Now = clock.Now.AddSeconds(2);
-        store.Get(id, "user-1").Should().BeNull("five minutes passed");
-    }
-
-    [Fact]
-    public void A_user_keeps_only_the_newest_previews()
-    {
-        var clock = new MovableClock(DateTimeOffset.UtcNow);
-        var store = new PreviewStore(clock);
-        var ids = new List<string>();
-        for (int i = 0; i < PreviewStore.MaxPerUser + 5; i++)
-        {
-            clock.Now = clock.Now.AddSeconds(1);
-            ids.Add(store.Add("user-1", "doc" + i));
-        }
-
-        ids.Take(5).Should().OnlyContain(id => store.Get(id, "user-1") == null);
-        ids.Skip(5).Should().OnlyContain(id => store.Get(id, "user-1") != null);
-    }
-
-    [Fact]
     public void The_templates_write_permission_is_declared_dangerous_and_the_routes_are_mapped()
     {
         Microsoft.AspNetCore.Builder.WebApplicationBuilder builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
@@ -175,13 +142,6 @@ public sealed class EmailTemplateRulesTests
             "POST /api/admin/email/templates/{key}/reset",
             "POST /api/admin/email/templates/{key}/test",
             "PUT /api/admin/email/templates/{key}");
-    }
-
-    private sealed class MovableClock(DateTimeOffset start) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = start;
-
-        public override DateTimeOffset GetUtcNow() => Now;
     }
 }
 
@@ -227,7 +187,7 @@ public sealed class EmailTemplateEditorTests(PostgresFixture postgres, MailpitFi
         List<string> versions = await QueryStringsAsync(connectionString, "SELECT column_name || ':' || data_type FROM information_schema.columns WHERE table_schema = 'email' AND table_name = 'template_versions' ORDER BY ordinal_position");
         List<string> indexes = await QueryStringsAsync(connectionString, "SELECT indexname FROM pg_indexes WHERE schemaname = 'email' AND tablename = 'template_versions' AND indexname NOT LIKE 'PK_%'");
 
-        tables.Should().BeEquivalentTo("__ef_migrations_history", "deliveries", "template_overrides", "template_versions");
+        tables.Should().BeEquivalentTo("__ef_migrations_history", "deliveries", "template_overrides", "template_previews", "template_versions");
         overrides.Should().Equal("key:text", "subject:text", "html:text", "text:text", "version:integer", "updated_at:timestamp with time zone", "updated_by_id:uuid", "updated_by_email:text");
         versions.Should().Equal(
             "id:bigint", "key:text", "version:integer", "subject:text", "html:text", "text:text", "action:text", "changed_at:timestamp with time zone", "changed_by_id:uuid", "changed_by_email:text");
@@ -384,6 +344,81 @@ public sealed class EmailTemplateEditorTests(PostgresFixture postgres, MailpitFi
         MailpitMessage restored = (await mailpit.WaitForMessagesAsync(after, 1, Ct)).Should().ContainSingle().Which;
         restored.Subject.Should().Be("Your code K-42");
         restored.Html.Should().NotContain(Marker);
+    }
+
+    [Fact]
+    public async Task Previews_expire_after_five_minutes_and_belong_to_one_user()
+    {
+        string connectionString = await postgres.CreateDatabaseAsync();
+        await using DemoHostFactory factory = CreateHost(connectionString, smtp: false);
+        factory.CreateClient().Dispose();
+        var clock = new MovableClock();
+        var store = new PreviewStore(factory.Services.GetRequiredService<IServiceScopeFactory>(), clock);
+        var user = Guid.NewGuid();
+
+        string id = await store.AddAsync(user, "<p>hello</p>", Ct);
+
+        id.Should().MatchRegex("^[0-9a-f]{32}$");
+        (await store.GetAsync(id, user, Ct)).Should().Be("<p>hello</p>");
+        (await store.GetAsync(id, Guid.NewGuid(), Ct)).Should().BeNull("another user cannot read it");
+        (await store.GetAsync("unknown", user, Ct)).Should().BeNull();
+        clock.Advance(TimeSpan.FromMinutes(4) + TimeSpan.FromSeconds(59));
+        (await store.GetAsync(id, user, Ct)).Should().NotBeNull();
+        clock.Advance(TimeSpan.FromSeconds(2));
+        (await store.GetAsync(id, user, Ct)).Should().BeNull("five minutes passed");
+    }
+
+    [Fact]
+    public async Task A_user_keeps_only_the_newest_previews()
+    {
+        string connectionString = await postgres.CreateDatabaseAsync();
+        await using DemoHostFactory factory = CreateHost(connectionString, smtp: false);
+        factory.CreateClient().Dispose();
+        var clock = new MovableClock();
+        var store = new PreviewStore(factory.Services.GetRequiredService<IServiceScopeFactory>(), clock);
+        var user = Guid.NewGuid();
+        var someoneElse = Guid.NewGuid();
+        string theirs = await store.AddAsync(someoneElse, "theirs", Ct);
+
+        var ids = new List<string>();
+        for (int i = 0; i < PreviewStore.MaxPerUser + 5; i++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            ids.Add(await store.AddAsync(user, "doc" + i, Ct));
+        }
+
+        foreach (string id in ids.Take(5))
+        {
+            (await store.GetAsync(id, user, Ct)).Should().BeNull();
+        }
+
+        foreach (string id in ids.Skip(5))
+        {
+            (await store.GetAsync(id, user, Ct)).Should().NotBeNull();
+        }
+
+        (await store.GetAsync(theirs, someoneElse, Ct)).Should().Be("theirs", "the limit is per user");
+    }
+
+    [Fact]
+    public async Task Expired_previews_are_deleted_when_a_preview_is_created_and_by_retention()
+    {
+        string connectionString = await postgres.CreateDatabaseAsync();
+        await using DemoHostFactory factory = CreateHost(connectionString, smtp: false);
+        factory.CreateClient().Dispose();
+        var clock = new MovableClock();
+        IServiceScopeFactory scopes = factory.Services.GetRequiredService<IServiceScopeFactory>();
+        var store = new PreviewStore(scopes, clock);
+        var retention = new EmailRetentionService(scopes, factory.Services.GetRequiredService<IAdminSettings>(), clock, NullLogger<EmailRetentionService>.Instance);
+        await store.AddAsync(Guid.NewGuid(), "first", Ct);
+
+        clock.Advance(PreviewStore.Lifetime);
+        await store.AddAsync(Guid.NewGuid(), "second", Ct);
+        (await QueryStringsAsync(connectionString, "SELECT html FROM email.template_previews")).Should().Equal("second");
+
+        clock.Advance(PreviewStore.Lifetime);
+        await retention.PurgeAsync(Ct);
+        (await QueryStringsAsync(connectionString, "SELECT html FROM email.template_previews")).Should().BeEmpty();
     }
 
     [Fact]

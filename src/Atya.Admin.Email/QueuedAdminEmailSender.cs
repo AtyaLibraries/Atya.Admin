@@ -20,6 +20,7 @@ internal sealed partial class QueuedAdminEmailSender(
     IOptions<EmailOptions> options,
     IAdminSettings settings,
     IServiceScopeFactory scopeFactory,
+    EmailInstance instance,
     TimeProvider time,
     ILogger<QueuedAdminEmailSender> logger) : IAdminEmailSender
 {
@@ -88,6 +89,7 @@ internal sealed partial class QueuedAdminEmailSender(
             ? "Email is not configured (no SMTP host)."
             : !switchedOn ? "Email delivery is switched off in settings." : null;
 
+        DateTimeOffset now = time.GetUtcNow();
         var row = new EmailDeliveryRow
         {
             Template = template.Key,
@@ -95,8 +97,10 @@ internal sealed partial class QueuedAdminEmailSender(
             Status = skipReason is null ? EmailDeliveryStatus.Queued : EmailDeliveryStatus.Skipped,
             Attempts = 0,
             LastError = skipReason,
-            CreatedAt = time.GetUtcNow(),
+            CreatedAt = now,
             TraceId = Activity.Current?.TraceId.ToString(),
+            Owner = instance.Id,
+            HeartbeatAt = now,
         };
 
         await using (AsyncServiceScope scope = scopeFactory.CreateAsyncScope())
