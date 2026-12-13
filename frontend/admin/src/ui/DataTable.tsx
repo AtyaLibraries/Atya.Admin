@@ -38,7 +38,7 @@ interface DataTableProps<T> {
   /** Search box and actions above the table. */
   toolbar?: ReactNode;
   /** Makes each row a link: the first cell becomes an anchor, and a click anywhere on the row follows it. */
-  rowHref?: (row: T) => string;
+  rowHref?: (row: T) => string | undefined;
   /** Rendered under the table (typically <Pagination>). */
   footer?: ReactNode;
 }
