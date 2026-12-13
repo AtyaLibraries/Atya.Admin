@@ -19,7 +19,7 @@ Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture p
 | 9. Active sessions | Done | #63 (#64 session registry: #68 backend, #69 UI; contract docs/steps/step-9-sessions.md); merged, CI green: build-test 464, e2e 28, fresh-app-proof; owner verified |
 | 10. Custom profile fields | Done | #65 (#66: #70 backend, #71 UI; contract docs/steps/step-10-profile-fields.md); merged, CI green: build-test 505, e2e 30, fresh-app-proof; owner verified |
 | 11. Dashboard and security report | Done | #72 (#73 backend, #74 UI; contract docs/steps/step-11-dashboard.md); merged, CI green: build-test 518, e2e 34, fresh-app-proof; owner verified |
-| 12. Your own admin pages | In progress | #75 (#79 backend, #80 UI; design docs/design/step-12-own-admin-pages.md, contract docs/steps/step-12-declared-pages.md); merged, CI green: build-test 578, e2e 43, fresh-app-proof; owner check pending |
+| 12. Your own admin pages | Done | #75 (#79 backend, #80 UI; design docs/design/step-12-own-admin-pages.md, contract docs/steps/step-12-declared-pages.md); merged, CI green: build-test 578, e2e 43, fresh-app-proof; owner verified |
 | 13. Production setup | Not started | #76 |
 | 14. Pilot app | Not started | #77; needs Step 12; the owner picks the app |
 | 15. Publish packages and template | Not started | #78; needs Steps 12–14 and the owner's approval |
