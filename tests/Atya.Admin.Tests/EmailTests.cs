@@ -74,8 +74,8 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
             "created_at:timestamp with time zone",
             "sent_at:timestamp with time zone",
             "trace_id:text",
-            "owner:text",
-            "heartbeat_at:timestamp with time zone");
+            "heartbeat_at:timestamp with time zone",
+            "owner:text");
     }
 
     [Fact]

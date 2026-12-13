@@ -187,7 +187,7 @@ public sealed class EmailTemplateEditorTests(PostgresFixture postgres, MailpitFi
         List<string> versions = await QueryStringsAsync(connectionString, "SELECT column_name || ':' || data_type FROM information_schema.columns WHERE table_schema = 'email' AND table_name = 'template_versions' ORDER BY ordinal_position");
         List<string> indexes = await QueryStringsAsync(connectionString, "SELECT indexname FROM pg_indexes WHERE schemaname = 'email' AND tablename = 'template_versions' AND indexname NOT LIKE 'PK_%'");
 
-        tables.Should().BeEquivalentTo("__ef_migrations_history", "deliveries", "template_overrides", "template_versions");
+        tables.Should().BeEquivalentTo("__ef_migrations_history", "deliveries", "template_overrides", "template_previews", "template_versions");
         overrides.Should().Equal("key:text", "subject:text", "html:text", "text:text", "version:integer", "updated_at:timestamp with time zone", "updated_by_id:uuid", "updated_by_email:text");
         versions.Should().Equal(
             "id:bigint", "key:text", "version:integer", "subject:text", "html:text", "text:text", "action:text", "changed_at:timestamp with time zone", "changed_by_id:uuid", "changed_by_email:text");
