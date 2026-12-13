@@ -365,7 +365,11 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
     public async Task Deliveries_are_listed_newest_first_with_paging_and_filters()
     {
         string connectionString = await postgres.CreateDatabaseAsync();
-        await using DemoHostFactory factory = CreateHost(connectionString, smtp: false);
+
+        // No delivery worker: it recovers queued rows in the background, and a late run would fail the 'queued' row inserted below.
+        // Recovery after the migrations is awaited by host startup, so it is over before the rows exist.
+        await using DemoHostFactory factory = CreateHost(connectionString, smtp: false, configureServices: services => services.Remove(
+            services.Single(service => service.ServiceType == typeof(IHostedService) && service.ImplementationType == typeof(EmailDeliveryWorker))));
         using HttpClient admin = await SignInAsync(factory, AdminEmailAddress);
         DateTimeOffset now = DateTimeOffset.UtcNow;
         await InsertAsync(connectionString, "email.test", "alice@example.test", "sent", now.AddHours(-6));
