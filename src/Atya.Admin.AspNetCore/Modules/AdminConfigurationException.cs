@@ -108,4 +108,10 @@ public static class AdminErrorIds
 
     /// <summary>A page uses an endpoint that the module does not map with that HTTP method.</summary>
     public const string UnknownPageEndpoint = "ADM0022";
+
+    /// <summary>The Data Protection certificate cannot be used: two of them are configured, the file or thumbprint is not found, the password is wrong, or there is no private key.</summary>
+    public const string InvalidDataProtectionCertificate = "ADM0023";
+
+    /// <summary><c>Admin:ForwardedHeaders</c> is enabled without any trusted proxy, or a proxy address or network is malformed.</summary>
+    public const string InvalidForwardedHeaders = "ADM0024";
 }

@@ -21,7 +21,13 @@ public sealed class PasskeyHostTests
 
     private static DemoHostFactory CreateHost(Dictionary<string, string?>? extra = null)
     {
-        var settings = new Dictionary<string, string?> { ["Admin:Database:ApplyMigrationsOnStartup"] = "false" };
+        var settings = new Dictionary<string, string?>
+        {
+            ["Admin:Database:ApplyMigrationsOnStartup"] = "false",
+
+            // The passkey challenge travels in a protected cookie, and the platform keeps the protection keys in the database.
+            ["Admin:DataProtection:PersistKeysToDatabase"] = "false",
+        };
         foreach ((string key, string? value) in extra ?? [])
         {
             settings[key] = value;

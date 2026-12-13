@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Atya.Admin;
@@ -78,12 +79,19 @@ internal static class AdminSecurity
     private static bool IsSignIn(PathString path) =>
         SignInPaths.Any(signInPath => path.Equals(signInPath, StringComparison.OrdinalIgnoreCase));
 
+    private static bool IsApiPath(PathString path) =>
+        path.StartsWithSegments(AdminEndpointRouteBuilderExtensions.ApiPrefix, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether the path is under <c>/admin</c> or <c>/api/admin</c>.</summary>
+    public static bool IsAdminPath(PathString path) =>
+        IsApiPath(path) || path.StartsWithSegments(AdminEndpointRouteBuilderExtensions.UiPath, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Adds the headers to responses under <c>/admin</c> and <c>/api/admin</c>.</summary>
     public static Task ApplyHeadersAsync(HttpContext context, RequestDelegate next)
     {
         PathString path = context.Request.Path;
-        bool api = path.StartsWithSegments(AdminEndpointRouteBuilderExtensions.ApiPrefix, StringComparison.OrdinalIgnoreCase);
-        if (api || path.StartsWithSegments(AdminEndpointRouteBuilderExtensions.UiPath, StringComparison.OrdinalIgnoreCase))
+        bool api = IsApiPath(path);
+        if (IsAdminPath(path))
         {
             IHeaderDictionary headers = context.Response.Headers;
             headers.ContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
@@ -102,14 +110,57 @@ internal static class AdminSecurity
     }
 }
 
-/// <summary>Puts the security headers and the rate limiter at the start of the host's pipeline.</summary>
-internal sealed class AdminPipelineStartupFilter : Microsoft.AspNetCore.Hosting.IStartupFilter
+/// <summary>
+/// Puts the forwarded headers (when enabled), the security headers and the rate limiter at the start of the host's pipeline,
+/// and watches for requests that show the server is set up wrongly (ADMW006, ADMW007).
+/// </summary>
+internal sealed class AdminPipelineStartupFilter(
+    IOptions<AdminOptions> options,
+    IHostEnvironment environment,
+    AdminConfigurationWarnings warnings) : Microsoft.AspNetCore.Hosting.IStartupFilter
 {
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) =>
         app =>
         {
+            // First, so everything after it (the rate limiter too) sees the client's address and scheme.
+            ForwardedHeadersOptions? forwarded = AdminForwardedHeaders.Create(options.Value.ForwardedHeaders);
+            if (forwarded is not null)
+            {
+                app.UseForwardedHeaders(forwarded);
+            }
+
             app.Use(AdminSecurity.ApplyHeadersAsync);
+            app.Use(CreateRequestCheck(forwardedHeadersOff: forwarded is null, production: environment.IsProduction()));
             app.UseRateLimiter();
             next(app);
+        };
+
+    private Func<HttpContext, RequestDelegate, Task> CreateRequestCheck(bool forwardedHeadersOff, bool production) =>
+        (context, next) =>
+        {
+            bool watchForwarded = forwardedHeadersOff && !warnings.IsRaised(AdminConfigurationWarnings.IgnoredForwardedHeaders);
+            bool watchScheme = production && !warnings.IsRaised(AdminConfigurationWarnings.PlainHttp);
+            if ((watchForwarded || watchScheme) && AdminSecurity.IsAdminPath(context.Request.Path))
+            {
+                // Checked when the response starts: a host's own UseForwardedHeaders has run by then.
+                context.Response.OnStarting(() =>
+                {
+                    // The middleware that applies X-Forwarded-For removes it or leaves X-Original-For behind.
+                    IHeaderDictionary headers = context.Request.Headers;
+                    if (watchForwarded && headers.ContainsKey("X-Forwarded-For") && !headers.ContainsKey("X-Original-For"))
+                    {
+                        warnings.Raise(AdminConfigurationWarnings.IgnoredForwardedHeaders);
+                    }
+
+                    if (watchScheme && !context.Request.IsHttps)
+                    {
+                        warnings.Raise(AdminConfigurationWarnings.PlainHttp);
+                    }
+
+                    return Task.CompletedTask;
+                });
+            }
+
+            return next(context);
         };
 }

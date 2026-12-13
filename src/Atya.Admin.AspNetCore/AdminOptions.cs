@@ -17,6 +17,12 @@ public sealed class AdminOptions
     /// <summary>Gets the security settings: session timeouts and the sign-in rate limit.</summary>
     public AdminSecurityOptions Security { get; } = new();
 
+    /// <summary>Gets the Data Protection settings: where the encryption keys are kept and how they are encrypted.</summary>
+    public AdminDataProtectionOptions DataProtection { get; } = new();
+
+    /// <summary>Gets the reverse proxy settings.</summary>
+    public AdminForwardedHeadersOptions ForwardedHeaders { get; } = new();
+
     /// <summary>
     /// Gets or sets the public base URL of the app, for example <c>https://admin.example.com</c>, used for the links in emails
     /// (invitations, password reset, email verification). When not set, the scheme and host of the current request are used;
@@ -120,4 +126,69 @@ public sealed class AdminBootstrapOptions
     public string? DisplayName { get; set; }
 
     internal bool IsConfigured => !string.IsNullOrWhiteSpace(Email) && !string.IsNullOrWhiteSpace(Password);
+}
+
+/// <summary>
+/// Settings for the ASP.NET Core Data Protection keys, bound from <c>Admin:DataProtection</c>. The keys protect the session and
+/// two-factor cookies and the invitation, password reset and email confirmation links.
+/// </summary>
+public sealed class AdminDataProtectionOptions
+{
+    /// <summary>The application name used when <see cref="ApplicationName"/> is not set.</summary>
+    internal const string DefaultApplicationName = "Atya.Admin";
+
+    /// <summary>
+    /// Gets or sets whether the keys are kept in the admin database (<c>identity.data_protection_keys</c>), so they survive redeploys
+    /// and are shared by every server. Default <see langword="true"/>. When <see langword="false"/>, the host configures Data Protection
+    /// itself and the other options here are ignored.
+    /// </summary>
+    public bool PersistKeysToDatabase { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the Data Protection application name. Every server of one app must use the same name; different apps on one
+    /// database must use different names. Default <c>Atya.Admin</c>.
+    /// </summary>
+    public string ApplicationName { get; set; } = DefaultApplicationName;
+
+    /// <summary>
+    /// Gets or sets the path of a PFX file whose certificate encrypts the keys at rest. A relative path starts at the content root.
+    /// Do not set it together with <see cref="CertificateThumbprint"/>.
+    /// </summary>
+    public string? CertificatePath { get; set; }
+
+    /// <summary>Gets or sets the password of the PFX file. Never logged or returned.</summary>
+    public string? CertificatePassword { get; set; }
+
+    /// <summary>
+    /// Gets or sets the thumbprint of a certificate in the machine's store (<c>CurrentUser\My</c>, then <c>LocalMachine\My</c>)
+    /// that encrypts the keys at rest.
+    /// </summary>
+    public string? CertificateThumbprint { get; set; }
+
+    internal bool HasCertificate => !string.IsNullOrWhiteSpace(CertificatePath) || !string.IsNullOrWhiteSpace(CertificateThumbprint);
+}
+
+/// <summary>
+/// Reverse proxy settings, bound from <c>Admin:ForwardedHeaders</c>. They make the platform read the client's IP address and scheme
+/// from <c>X-Forwarded-For</c> and <c>X-Forwarded-Proto</c>. <c>X-Forwarded-Host</c> is never read: links use <c>Admin:PublicBaseUrl</c>.
+/// </summary>
+public sealed class AdminForwardedHeadersOptions
+{
+    /// <summary>Gets or sets whether forwarded headers are read. Default <see langword="false"/>.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Gets the IP addresses of the trusted proxies.</summary>
+    public IList<string> KnownProxies { get; } = [];
+
+    /// <summary>Gets the trusted proxy networks in CIDR notation, for example <c>10.0.0.0/8</c>.</summary>
+    public IList<string> KnownNetworks { get; } = [];
+
+    /// <summary>Gets or sets how many proxy hops are accepted. Default 1.</summary>
+    public int ForwardLimit { get; set; } = 1;
+
+    /// <summary>
+    /// Gets or sets whether the headers of every sender are trusted (the two lists are ignored). Only for hosting where the app
+    /// cannot be reached around the proxy. Default <see langword="false"/>.
+    /// </summary>
+    public bool TrustAllProxies { get; set; }
 }

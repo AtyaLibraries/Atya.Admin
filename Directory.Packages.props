@@ -11,6 +11,7 @@
     <PackageVersion Include="Atya.Errors.Validation" Version="1.2.0" />
     <PackageVersion Include="Atya.Web.HealthChecks" Version="1.1.0" />
     <PackageVersion Include="MailKit" Version="5.0.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
     <PackageVersion Include="Npgsql" Version="10.0.4" />

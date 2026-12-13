@@ -165,11 +165,39 @@ Packages land in `artifacts/packages`; add that folder as a NuGet source (`dotne
 
 ## Production
 
-- **Migrations stay off** outside Development unless `Admin:Database:ApplyMigrationsOnStartup=true`. Generate idempotent SQL scripts with `pwsh scripts/migrations-sql.ps1` (writes `artifacts/sql/identity.sql`, `settings.sql`, `audit.sql`, `email.sql`; CI uploads them as a build artifact) and apply them with your usual tooling (for example `psql -f`), identity first. Enabling the flag is fine for a one-off start.
-- **Pending migrations are detected.** At startup, when migrations are off, the app logs a Warning naming the schemas with unapplied migrations and `/health/ready` reports Unhealthy with `Pending migrations: identity, audit`. `/health/live` stays healthy. Restart after applying the scripts.
-- **Bootstrap admin.** Provide `Admin:Bootstrap:Email` and `Admin:Bootstrap:Password` (environment variables `Admin__Bootstrap__Email`, `Admin__Bootstrap__Password`, or a secret store) for the first start only. The admin is created only when the user table is empty. **Remove the bootstrap password from configuration afterwards.**
-- **Run behind HTTPS.** Terminate TLS in front of the app (or use `UseHttpsRedirection` / `UseHsts` in your host); the sign-in cookie must not travel over plain HTTP.
-- Keep the connection string and other secrets in a secret store or environment variables, never in `appsettings.json`.
+The full guide, with a checklist, containers, reverse proxies, several servers, the database and every option, is **[docs/deployment.md](docs/deployment.md)**. The essentials:
+
+- **HTTPS**, and set `Admin:PublicBaseUrl` so links in emails cannot be redirected by a forged `Host` header.
+- **Database scripts.** Migrations are off outside Development. Apply the idempotent scripts of `pwsh scripts/migrations-sql.ps1` (`identity.sql` first, then `settings`, `audit`, `email`, `profile`). While a schema is behind, `/health/ready` reports Unhealthy and names it.
+- **Encryption keys** are kept in PostgreSQL, so sessions and emailed links survive redeploys and work on every server. Encrypt them with a certificate (`Admin:DataProtection`).
+- **Behind a proxy**, configure `Admin:ForwardedHeaders`, or the sign-in limit, the audit log and sessions see the proxy's IP address.
+- **First administrator.** `Admin:Bootstrap:Email` and `Password` are for the first start only; remove the password afterwards. Require two-factor for super-admins.
+- **Secrets** (connection string, passwords) go in environment variables or a secret store, never in `appsettings.json`.
+
+New options:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `Admin:DataProtection:PersistKeysToDatabase` | `true` | `false`: the host configures Data Protection itself |
+| `Admin:DataProtection:ApplicationName` | `Atya.Admin` | The same on every server of one app, different between apps on one database |
+| `Admin:DataProtection:CertificatePath`, `CertificatePassword` | none | PFX file whose certificate encrypts the keys |
+| `Admin:DataProtection:CertificateThumbprint` | none | The same, from the certificate store |
+| `Admin:ForwardedHeaders:Enabled` | `false` | Read `X-Forwarded-For` and `X-Forwarded-Proto` |
+| `Admin:ForwardedHeaders:KnownProxies`, `KnownNetworks` | empty | Trusted proxy addresses and CIDR networks |
+| `Admin:ForwardedHeaders:ForwardLimit` | `1` | Proxy hops accepted |
+| `Admin:ForwardedHeaders:TrustAllProxies` | `false` | Trust any sender (only when the app cannot be reached around the proxy) |
+
+**Configuration warnings** are logged once, make the `admin-configuration` health check Degraded (still HTTP 200) and are listed on the System page:
+
+| Code | Warning |
+|---|---|
+| ADMW001 | Production: keys in the database without a certificate |
+| ADMW002 | Production: Email module installed without `Admin:PublicBaseUrl` |
+| ADMW003 | `Admin:Bootstrap:Password` is still configured and users exist |
+| ADMW004 | Production: two-factor not required for super-admins |
+| ADMW005 | Production: migrations applied at startup |
+| ADMW006 | A request carried `X-Forwarded-For` while forwarded headers are off |
+| ADMW007 | Production: a request came over plain HTTP |
 
 ## Writing a module
 
@@ -226,6 +254,8 @@ Startup fails with a coded error when the module set is wrong:
 | ADM0020 | A page id is malformed or does not start with its module id, or a page id or route is declared twice |
 | ADM0021 | A page definition is invalid (see [Declaring pages](#declaring-pages)) |
 | ADM0022 | A page uses an endpoint its module does not map with that HTTP method |
+| ADM0023 | The Data Protection certificate cannot be used (path and thumbprint both set, not found, wrong password, no private key) |
+| ADM0024 | `Admin:ForwardedHeaders:Enabled` without a trusted proxy, or a malformed proxy address or network |
 
 ## Declaring pages
 
@@ -439,7 +469,7 @@ Use `AdminDatabase.ConfigureDesignTime(options, "orders")` in the `IDesignTimeDb
 
 - **Headers.** Responses under `/admin` and `/api/admin` carry a strict `Content-Security-Policy` (same-origin scripts, styles, fonts and connections; no framing; `data:` images only), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a `Permissions-Policy` that turns off camera, microphone, geolocation and payment, and `Cross-Origin-Opener-Policy: same-origin`. API responses also send `Cache-Control: no-store`. The built UI has no inline scripts, styles or `data:` fonts, so the policy needs no exceptions.
 - **CSRF.** The session cookie (`.AtyaAdmin.Session`) is `HttpOnly` and `SameSite=Strict`, and every state-changing API request must send `X-Atya-Admin: 1`. Browsers cannot add that header to a cross-site form post, so a forged request is refused with 400. A test calls every state-changing endpoint without the header to keep it that way.
-- **Sign-in rate limit.** The sign-in endpoints (`POST /api/admin/auth/login`, `/auth/login/two-factor`, `/auth/passkey/request-options` and `/auth/passkey/login`, plus the anonymous email flows under *Account emails*) share one limit of 10 requests per minute per client IP; more get `429` with a `Retry-After` header. It works together with the per-account lockout (5 failures, 15 minutes). Behind a reverse proxy, configure forwarded headers (`UseForwardedHeaders`) so the limit sees the real client IP, not the proxy's.
+- **Sign-in rate limit.** The sign-in endpoints (`POST /api/admin/auth/login`, `/auth/login/two-factor`, `/auth/passkey/request-options` and `/auth/passkey/login`, plus the anonymous email flows under *Account emails*) share one limit of 10 requests per minute per client IP; more get `429` with a `Retry-After` header. It works together with the per-account lockout (5 failures, 15 minutes). Behind a reverse proxy, configure `Admin:ForwardedHeaders` ([deployment guide](docs/deployment.md#reverse-proxy)) so the limit sees the real client IP, not the proxy's. Each server counts on its own.
 - **Session timeouts.** A session ends after 30 idle minutes (sliding) and 12 hours after signing in, whatever the activity. "Keep me signed in" does not extend the 12 hours. When the server ends a session, the UI returns to the sign-in page with "Your session has ended. Sign in again."
 - **Password rules.** At least 12 characters (no forced character classes). Passwords on the list of the 1,000 most common passwords (case-insensitive) are refused, and so are passwords containing the user's display name or the part of the email before the `@` (4 or more characters). The list is the top 1,000 of SecLists `Passwords/Common-Credentials/10k-most-common.txt` (<https://github.com/danielmiessler/SecLists>, MIT licence, Copyright (c) 2018 Daniel Miessler), embedded as `Identity/common-passwords.txt`.
 - **Two-factor sign-in.** Every user can turn on an authenticator app (TOTP, 6 digits) under *My account*: scan the QR code or type the shared key, confirm with a code, and keep the ten one-time recovery codes. After the password, sign-in asks for a code or a recovery code (`POST /api/admin/auth/login/two-factor`); "Remember this browser" skips the second step on that browser until it is forgotten or the security stamp changes. Wrong codes count towards the account lockout. Turning two-factor on or off, or creating new recovery codes, ends every other session; turning it off and new recovery codes ask for the current password. An administrator with `users.advanced` can turn it off for a user who lost their device (`PUT /api/admin/users/{id}/account`, rule R10 applies). Codes and keys are never written to the audit log.

@@ -72,10 +72,13 @@ public static class AdminServiceCollectionExtensions
         services.AddHostedService<AdminSessionRetentionService>();
         AddDatabase(services, connectionStringName);
         AddIdentity(services);
+        AdminDataProtection.Add(services);
 
         services.AddProblemDetails();
         AdminSecurity.AddSecurity(services);
         services.AddSingleton<PendingMigrationsState>();
+        services.AddSingleton<AdminConfigurationWarnings>();
+        services.AddSingleton<IAdminConfigurationWarnings>(provider => provider.GetRequiredService<AdminConfigurationWarnings>());
         services.AddHostedService<AdminStartupService>();
 
         // ADM0006, ADM0009, ADM0014, ADM0022: checked when the pipeline is built, when all endpoints exist.
@@ -83,7 +86,8 @@ public static class AdminServiceCollectionExtensions
         services.AddAtyaWebHealthChecks(healthChecks => healthChecks
             .AddCheck("self", () => HealthCheckResult.Healthy(), tags: [AtyaHealthCheckTags.Live])
             .AddCheck<PostgresHealthCheck>(PostgresHealthCheck.Name, HealthStatus.Unhealthy, tags: [AtyaHealthCheckTags.Ready])
-            .AddCheck<PendingMigrationsHealthCheck>(PendingMigrationsHealthCheck.Name, HealthStatus.Unhealthy, tags: [AtyaHealthCheckTags.Ready]));
+            .AddCheck<PendingMigrationsHealthCheck>(PendingMigrationsHealthCheck.Name, HealthStatus.Unhealthy, tags: [AtyaHealthCheckTags.Ready])
+            .AddCheck<AdminConfigurationHealthCheck>(AdminConfigurationHealthCheck.Name, HealthStatus.Degraded, tags: [AtyaHealthCheckTags.Ready]));
 
         return services;
     }
