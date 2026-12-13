@@ -1,4 +1,5 @@
 using Atya.Admin.Authorization;
+using Atya.Admin.Modules;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,11 +20,18 @@ internal sealed partial class AdminStartupService(
     IHostEnvironment environment,
     PendingMigrationsState pendingMigrations,
     TimeProvider timeProvider,
-    ILogger<AdminStartupService> logger) : IHostedService
+    AdminKeyCertificate keyCertificate,
+    AdminManifest manifest,
+    AdminConfigurationWarnings warnings,
+    ILogger<AdminStartupService> logger) : IHostedLifecycleService
 {
-    public async Task StartAsync(CancellationToken cancellationToken)
+    // StartingAsync runs before every hosted service starts, so the schemas exist before anything reads them;
+    // Data Protection loads its key ring from the database in its own hosted service.
+    public async Task StartingAsync(CancellationToken cancellationToken)
     {
         AdminOptions settings = options.Value;
+        _ = keyCertificate.Value; // ADM0023
+
         await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
         IServiceProvider services = scope.ServiceProvider;
 
@@ -46,14 +54,55 @@ internal sealed partial class AdminStartupService(
             await CheckPendingMigrationsAsync(services, cancellationToken).ConfigureAwait(false);
         }
 
+        CheckConfiguration(settings);
+
         try
         {
             await PrepareAccessAsync(services, settings.Bootstrap, cancellationToken).ConfigureAwait(false);
+            await CheckBootstrapPasswordAsync(services, settings.Bootstrap, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (!migrate && IsDatabaseFailure(exception))
         {
             // Database unreachable or schema not applied yet: health checks report it; requests will fail until fixed.
             LogAccessPreparationFailed(logger, exception);
+        }
+    }
+
+    private void CheckConfiguration(AdminOptions settings)
+    {
+        if (!environment.IsProduction())
+        {
+            return;
+        }
+
+        if (settings.DataProtection is { PersistKeysToDatabase: true, HasCertificate: false })
+        {
+            warnings.Raise(AdminConfigurationWarnings.UnencryptedKeys);
+        }
+
+        if (string.IsNullOrWhiteSpace(settings.PublicBaseUrl) && manifest.Modules.Any(module => module.Id == "email"))
+        {
+            warnings.Raise(AdminConfigurationWarnings.NoPublicBaseUrl);
+        }
+
+        if (!settings.Security.RequireTwoFactorForSuperAdmins)
+        {
+            warnings.Raise(AdminConfigurationWarnings.SuperAdminsWithoutTwoFactor);
+        }
+
+        if (settings.Database.ApplyMigrationsOnStartup == true)
+        {
+            warnings.Raise(AdminConfigurationWarnings.MigrationsOnStartup);
+        }
+    }
+
+    // After the bootstrap step, so a first start that used the password reports it too.
+    private async Task CheckBootstrapPasswordAsync(IServiceProvider services, AdminBootstrapOptions bootstrap, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrEmpty(bootstrap.Password)
+            && await services.GetRequiredService<UserManager<AdminUser>>().Users.AnyAsync(cancellationToken).ConfigureAwait(false))
+        {
+            warnings.Raise(AdminConfigurationWarnings.BootstrapPasswordLeft);
         }
     }
 
@@ -90,7 +139,15 @@ internal sealed partial class AdminStartupService(
         }
     }
 
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StartedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     private async Task PrepareAccessAsync(IServiceProvider services, AdminBootstrapOptions bootstrap, CancellationToken cancellationToken)
     {

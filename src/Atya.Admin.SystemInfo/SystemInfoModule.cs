@@ -61,6 +61,7 @@ public sealed class SystemInfoModule : IAdminModule
         TimeProvider time,
         IHostEnvironment environment,
         IAdminSettings settings,
+        IAdminConfigurationWarnings warnings,
         CancellationToken cancellationToken)
     {
         bool showEnvironment = await settings.GetAsync<bool>(ShowEnvironmentSetting, cancellationToken).ConfigureAwait(false);
@@ -70,7 +71,8 @@ public sealed class SystemInfoModule : IAdminModule
             RuntimeInformation.OSDescription,
             time.GetUtcNow(),
             manifest.Modules,
-            showEnvironment ? environment.EnvironmentName : null));
+            showEnvironment ? environment.EnvironmentName : null,
+            warnings.Current));
     }
 }
 
@@ -81,10 +83,12 @@ public sealed class SystemInfoModule : IAdminModule
 /// <param name="ServerTimeUtc">Current server time.</param>
 /// <param name="Modules">Installed modules.</param>
 /// <param name="Environment">Hosting environment name, or <see langword="null"/> when the <c>system.info.show-environment</c> setting is off.</param>
+/// <param name="Warnings">The configuration warnings that apply.</param>
 public sealed record SystemInfoResponse(
     string PlatformVersion,
     string Runtime,
     string OperatingSystem,
     DateTimeOffset ServerTimeUtc,
     IReadOnlyList<AdminModuleInfo> Modules,
-    string? Environment = null);
+    string? Environment = null,
+    IReadOnlyList<AdminConfigurationWarning>? Warnings = null);

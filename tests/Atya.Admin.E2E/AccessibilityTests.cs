@@ -35,7 +35,7 @@ public sealed class AccessibilityTests(E2EFixture fixture) : BrowserTest(fixture
     }
 
     [Fact]
-    public async Task System_page() => await AuditAsync("/system", Heading("System"));
+    public async Task System_page() => await AuditAsync("/system", Heading("System"), Page.GetByRole(AriaRole.Region, new() { Name = "Configuration warnings" }).GetByRole(AriaRole.Status).First);
 
     [Fact]
     public async Task Users_list() => await AuditAsync("/users", Heading("Users"), Page.GetByRole(AriaRole.Table, new() { Name = "Users" }));

@@ -15,6 +15,13 @@ interface SystemInfo {
   /** null when the setting system.info.show-environment is off. */
   environment: string | null;
   modules: AdminModuleInfo[];
+  warnings: ConfigurationWarning[];
+}
+
+interface ConfigurationWarning {
+  code: string;
+  message: string;
+  action: string;
 }
 
 const moduleColumns: Column<AdminModuleInfo>[] = [
@@ -61,6 +68,20 @@ export function SystemPage() {
 
       {info && (
         <>
+          <Panel title="Configuration warnings">
+            {info.warnings.length === 0 ? (
+              <p className="ar-muted">No configuration warnings.</p>
+            ) : (
+              <div className="ar-stack">
+                {info.warnings.map((warning) => (
+                  <Alert key={warning.code} tone="warning" title={warning.code}>
+                    {warning.message} {warning.action}
+                  </Alert>
+                ))}
+              </div>
+            )}
+          </Panel>
+
           <Panel title="Platform">
             <dl className="ar-facts">
               <div>

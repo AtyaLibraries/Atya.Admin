@@ -16,7 +16,8 @@ export function AppLayout() {
       <TopBar onToggleNav={() => setNavOpen((open) => !open)} navOpen={navOpen} />
       <Sidebar />
       {navOpen && <div className="ar-app__scrim" onClick={() => setNavOpen(false)} aria-hidden="true" />}
-      <main className="ar-app__main" id="main">
+      {/* The scroll container: focusable, so a page with no controls of its own can still be scrolled from the keyboard. */}
+      <main className="ar-app__main" id="main" tabIndex={0}>
         <Outlet />
       </main>
     </div>

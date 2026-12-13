@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -10,9 +11,12 @@ namespace Atya.Admin.Identity;
 /// ASP.NET Core Identity tables, stored in the <c>identity</c> schema.
 /// </summary>
 internal sealed class AdminIdentityDbContext(DbContextOptions<AdminIdentityDbContext> options)
-    : IdentityDbContext<AdminUser, AdminRole, Guid>(options)
+    : IdentityDbContext<AdminUser, AdminRole, Guid>(options), IDataProtectionKeyContext
 {
     public const string Schema = "identity";
+
+    /// <summary>The ASP.NET Core Data Protection key ring, shared by every server of the app.</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -20,6 +24,14 @@ internal sealed class AdminIdentityDbContext(DbContextOptions<AdminIdentityDbCon
         builder.HasDefaultSchema(Schema);
         builder.Entity<AdminUser>().Property(user => user.DisplayName).HasMaxLength(256);
         builder.Entity<AdminRole>().Property(role => role.Description).HasMaxLength(256);
+
+        builder.Entity<DataProtectionKey>(entity =>
+        {
+            entity.ToTable("data_protection_keys");
+            entity.Property(k => k.Id).HasColumnName("id");
+            entity.Property(k => k.FriendlyName).HasColumnName("friendly_name");
+            entity.Property(k => k.Xml).HasColumnName("xml");
+        });
 
         builder.Entity<AdminSessionRecord>(entity =>
         {
