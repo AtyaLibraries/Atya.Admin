@@ -23,6 +23,13 @@ public sealed class AdminOptions
     /// set it in production so a forged <c>Host</c> header cannot change where the links point.
     /// </summary>
     public string? PublicBaseUrl { get; set; }
+
+    /// <summary>
+    /// Gets or sets how long a server may keep using cached setting values and email template customisations before it reads
+    /// them again, in seconds. A change made on the same server applies at once; with several servers, the others see it within this time.
+    /// Default 30; 0 turns the cache off.
+    /// </summary>
+    public int CacheRefreshSeconds { get; set; } = 30;
 }
 
 /// <summary>

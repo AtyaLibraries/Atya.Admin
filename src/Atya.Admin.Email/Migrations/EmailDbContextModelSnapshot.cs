@@ -18,7 +18,7 @@ namespace Atya.Admin.Email.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("email")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -40,9 +40,17 @@ namespace Atya.Admin.Email.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTimeOffset?>("HeartbeatAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("heartbeat_at");
+
                     b.Property<string>("LastError")
                         .HasColumnType("text")
                         .HasColumnName("last_error");
+
+                    b.Property<string>("Owner")
+                        .HasColumnType("text")
+                        .HasColumnName("owner");
 
                     b.Property<DateTimeOffset?>("SentAt")
                         .HasColumnType("timestamp with time zone")
@@ -71,6 +79,10 @@ namespace Atya.Admin.Email.Migrations
 
                     b.HasIndex("CreatedAt")
                         .HasDatabaseName("ix_deliveries_created_at");
+
+                    b.HasIndex("Owner")
+                        .HasDatabaseName("ix_deliveries_queued")
+                        .HasFilter("status = 'queued'");
 
                     b.ToTable("deliveries", "email");
                 });
@@ -116,6 +128,33 @@ namespace Atya.Admin.Email.Migrations
                     b.HasKey("Key");
 
                     b.ToTable("template_overrides", "email");
+                });
+
+            modelBuilder.Entity("Atya.Admin.Email.TemplatePreviewRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("Html")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("html");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_template_previews_user_id");
+
+                    b.ToTable("template_previews", "email");
                 });
 
             modelBuilder.Entity("Atya.Admin.Email.TemplateVersionRow", b =>

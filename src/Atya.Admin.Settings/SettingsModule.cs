@@ -31,6 +31,8 @@ public sealed class SettingsModule : IAdminModule
     public void ConfigureServices(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddOptions<AdminOptions>()
+            .Validate(admin => admin.CacheRefreshSeconds >= 0, "Admin:CacheRefreshSeconds must be 0 or more.");
         services.AddDbContext<SettingsDbContext>((provider, options) =>
             AdminDatabase.Configure(options, provider, SettingsDbContext.Schema));
         services.AddSingleton<IAdminModuleDatabase, SettingsModuleDatabase>();

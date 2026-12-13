@@ -62,8 +62,8 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
         List<string> indexes = await QueryStringsAsync(connectionString, "SELECT indexname FROM pg_indexes WHERE schemaname = 'email' AND tablename = 'deliveries' AND indexname NOT LIKE 'PK_%' ORDER BY indexname");
         List<string> columns = await QueryStringsAsync(connectionString, "SELECT column_name || ':' || data_type FROM information_schema.columns WHERE table_schema = 'email' AND table_name = 'deliveries' ORDER BY ordinal_position");
 
-        tables.Should().BeEquivalentTo("__ef_migrations_history", "deliveries", "template_overrides", "template_versions");
-        indexes.Should().Equal("ix_deliveries_created_at");
+        tables.Should().BeEquivalentTo("__ef_migrations_history", "deliveries", "template_overrides", "template_previews", "template_versions");
+        indexes.Should().Equal("ix_deliveries_created_at", "ix_deliveries_queued");
         columns.Should().Equal(
             "id:bigint",
             "template:text",
@@ -73,7 +73,9 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
             "last_error:text",
             "created_at:timestamp with time zone",
             "sent_at:timestamp with time zone",
-            "trace_id:text");
+            "trace_id:text",
+            "owner:text",
+            "heartbeat_at:timestamp with time zone");
     }
 
     [Fact]
@@ -262,7 +264,7 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
     }
 
     [Fact]
-    public async Task Rows_still_queued_at_startup_become_failed_as_interrupted()
+    public async Task Rows_a_stopped_server_left_queued_become_failed_as_interrupted_at_startup()
     {
         string connectionString = await postgres.CreateDatabaseAsync();
         await using (DemoHostFactory first = CreateHost(connectionString, smtp: false))
@@ -276,12 +278,15 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
                        ('email.test', 'queued-b@example.test', 'queued', 1, 'Some earlier error.', now() - interval '5 minutes', NULL),
                        ('email.test', 'sent@example.test', 'sent', 1, NULL, now() - interval '1 hour', now() - interval '1 hour'),
                        ('email.test', 'failed@example.test', 'failed', 3, 'Earlier failure.', now() - interval '1 hour', NULL),
-                       ('email.test', 'skipped@example.test', 'skipped', 0, 'Skipped.', now() - interval '1 hour', NULL)
+                       ('email.test', 'skipped@example.test', 'skipped', 0, 'Skipped.', now() - interval '1 hour', NULL);
+                INSERT INTO email.deliveries (template, to_address, status, attempts, created_at, owner, heartbeat_at)
+                VALUES ('email.test', 'stopped-server@example.test', 'queued', 0, now() - interval '1 hour', 'stopped', now() - interval '3 minutes'),
+                       ('email.test', 'running-server@example.test', 'queued', 0, now() - interval '1 hour', 'running', now())
                 """);
         }
 
         await using DemoHostFactory second = CreateHost(connectionString, smtp: false);
-        second.CreateClient().Dispose(); // startup recovers
+        second.CreateClient().Dispose(); // startup sweeps
 
         (await RowsAsync(connectionString)).Select(r => (r.ToAddress, r.Status, r.LastError)).Should().BeEquivalentTo(
         [
@@ -290,6 +295,8 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
             ("sent@example.test", "sent", (string?)null),
             ("failed@example.test", "failed", (string?)"Earlier failure."),
             ("skipped@example.test", "skipped", (string?)"Skipped."),
+            ("stopped-server@example.test", "failed", (string?)"Interrupted by a restart."),
+            ("running-server@example.test", "queued", (string?)null),
         ]);
     }
 
@@ -298,11 +305,18 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
     {
         RequireMailpit();
         string connectionString = await postgres.CreateDatabaseAsync();
-        await using DemoHostFactory factory = CreateHost(connectionString);
+        var clock = new MovableClock();
+        await using DemoHostFactory factory = CreateHost(connectionString, configureServices: services =>
+        {
+            Configure(services);
+            services.AddSingleton<TimeProvider>(clock);
+        });
         factory.CreateClient().Dispose();
         EmailRecovery recovery = factory.Services.GetRequiredService<EmailRecovery>();
         string address = Unique();
         await factory.Services.GetRequiredService<IAdminEmailSender>().SendAsync(new AdminEmail("email.test", address, null, new Dictionary<string, string>()), Ct);
+
+        clock.Advance(TimeSpan.FromMinutes(10)); // older than any stale limit
 
         (await recovery.RecoverAsync(Ct)).Should().Be(0);
 
@@ -366,8 +380,8 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
     {
         string connectionString = await postgres.CreateDatabaseAsync();
 
-        // No delivery worker: it recovers queued rows in the background, and a late run would fail the 'queued' row inserted below.
-        // Recovery after the migrations is awaited by host startup, so it is over before the rows exist.
+        // No delivery worker: it sweeps queued rows in the background, and a run would fail the old 'queued' row inserted below.
+        // The sweep after the migrations is awaited by host startup, so it is over before the rows exist.
         await using DemoHostFactory factory = CreateHost(connectionString, smtp: false, configureServices: services => services.Remove(
             services.Single(service => service.ServiceType == typeof(IHostedService) && service.ImplementationType == typeof(EmailDeliveryWorker))));
         using HttpClient admin = await SignInAsync(factory, AdminEmailAddress);

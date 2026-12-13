@@ -270,14 +270,13 @@ internal static class EmailTemplateEndpoints
             return Results.ValidationProblem(errors);
         }
 
-        string? userId = users.GetUserId(principal);
-        if (userId is null)
+        if (!Guid.TryParse(users.GetUserId(principal), out Guid userId))
         {
             return Results.Unauthorized();
         }
 
         (RenderedEmail rendered, _) = await RenderSampleAsync(info.Definition, request.Subject!, request.Html!, request.Text!, settings, options, time, http, cancellationToken).ConfigureAwait(false);
-        string previewId = previews.Add(userId, rendered.Html);
+        string previewId = await previews.AddAsync(userId, rendered.Html, cancellationToken).ConfigureAwait(false);
         return Results.Ok(new TemplatePreviewResponse(rendered.Subject, rendered.Text, previewId));
     }
 
@@ -286,9 +285,11 @@ internal static class EmailTemplateEndpoints
     /// so this route sets its own: nothing active can run (<c>default-src 'none'</c>, <c>sandbox</c>) and only the same origin may frame it.
     /// Every other route keeps the strict policy.
     /// </summary>
-    internal static IResult PreviewDocument(string previewId, ClaimsPrincipal principal, UserManager<AdminUser> users, PreviewStore previews, HttpContext http)
+    internal static async Task<IResult> PreviewDocument(string previewId, ClaimsPrincipal principal, UserManager<AdminUser> users, PreviewStore previews, HttpContext http, CancellationToken cancellationToken)
     {
-        string? html = users.GetUserId(principal) is { } userId ? previews.Get(previewId, userId) : null;
+        string? html = Guid.TryParse(users.GetUserId(principal), out Guid userId)
+            ? await previews.GetAsync(previewId, userId, cancellationToken).ConfigureAwait(false)
+            : null;
         if (html is null)
         {
             return Results.Problem(detail: "The preview has expired. Reload the preview.", statusCode: StatusCodes.Status404NotFound, title: "Not found");

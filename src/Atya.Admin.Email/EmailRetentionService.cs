@@ -6,7 +6,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Atya.Admin.Email;
 
-/// <summary>Deletes delivery rows older than the <c>email.log.retention-days</c> setting, shortly after startup and then once a day.</summary>
+/// <summary>
+/// Deletes delivery rows older than the <c>email.log.retention-days</c> setting, and expired template previews, shortly after startup and then once a day.
+/// </summary>
 internal sealed partial class EmailRetentionService(
     IServiceScopeFactory scopeFactory,
     IAdminSettings settings,
@@ -16,16 +18,18 @@ internal sealed partial class EmailRetentionService(
     internal static readonly TimeSpan FirstDelay = TimeSpan.FromSeconds(30);
     internal static readonly TimeSpan Interval = TimeSpan.FromDays(1);
 
-    /// <summary>Deletes the rows older than the retention setting, measured from the current time of the <see cref="TimeProvider"/>.</summary>
+    /// <summary>Deletes expired previews and the delivery rows older than the retention setting, measured from the current time of the <see cref="TimeProvider"/>.</summary>
     /// <param name="cancellationToken">Cancels the delete.</param>
-    /// <returns>How many rows were deleted.</returns>
+    /// <returns>How many delivery rows were deleted.</returns>
     internal async Task<int> PurgeAsync(CancellationToken cancellationToken)
     {
         long days = await settings.GetAsync<long>(EmailModule.RetentionDaysSetting, cancellationToken).ConfigureAwait(false);
-        DateTimeOffset cutoff = time.GetUtcNow().AddDays(-days);
+        DateTimeOffset now = time.GetUtcNow();
+        DateTimeOffset cutoff = now.AddDays(-days);
 
         await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
         EmailDbContext db = scope.ServiceProvider.GetRequiredService<EmailDbContext>();
+        await db.Previews.Where(preview => preview.ExpiresAt <= now).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
         return await db.Deliveries.Where(row => row.CreatedAt < cutoff).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
 

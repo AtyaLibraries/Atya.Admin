@@ -2,6 +2,7 @@ using System.Text.Json;
 using Atya.Admin.Modules;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Atya.Admin.Settings;
 
@@ -71,13 +72,13 @@ internal static class SettingJson
 }
 
 /// <summary>
-/// Database-backed <see cref="IAdminSettings"/>. Stored values are cached in memory and the cache is dropped on every write.
-/// Single instance: with several servers, other servers see a change only after their cache is dropped (restart).
+/// Database-backed <see cref="IAdminSettings"/>. Stored values are cached in memory. A write drops this server's cache at once;
+/// other servers read the values again once their cache is older than <c>Admin:CacheRefreshSeconds</c>.
 /// </summary>
-internal sealed class DatabaseAdminSettings(IAdminManifest manifest, IServiceScopeFactory scopeFactory) : IAdminSettings, IDisposable
+internal sealed class DatabaseAdminSettings(IAdminManifest manifest, IServiceScopeFactory scopeFactory, IOptions<AdminOptions> options, TimeProvider time) : IAdminSettings, IDisposable
 {
     private readonly SemaphoreSlim gate = new(1, 1);
-    private Dictionary<string, string>? stored;
+    private Snapshot? stored;
     private int generation;
 
     public async ValueTask<T> GetAsync<T>(string key, CancellationToken cancellationToken = default)
@@ -106,7 +107,13 @@ internal sealed class DatabaseAdminSettings(IAdminManifest manifest, IServiceSco
 
     private async Task<Dictionary<string, string>> LoadAsync(CancellationToken cancellationToken)
     {
-        if (Volatile.Read(ref stored) is { } cached)
+        var refresh = TimeSpan.FromSeconds(options.Value.CacheRefreshSeconds);
+        if (refresh <= TimeSpan.Zero)
+        {
+            return await QueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (Fresh(refresh) is { } cached)
         {
             return cached;
         }
@@ -114,22 +121,21 @@ internal sealed class DatabaseAdminSettings(IAdminManifest manifest, IServiceSco
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (Volatile.Read(ref stored) is { } again)
+            if (Fresh(refresh) is { } again)
             {
                 return again;
             }
 
             int before = Volatile.Read(ref generation);
-            await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
-            SettingsDbContext db = scope.ServiceProvider.GetRequiredService<SettingsDbContext>();
-            Dictionary<string, string> loaded = await db.Values.AsNoTracking()
-                .ToDictionaryAsync(row => row.Key, row => row.Value, StringComparer.Ordinal, cancellationToken)
-                .ConfigureAwait(false);
+
+            // Taken before the read, so that a value is never counted as newer than it is.
+            DateTimeOffset loadedAt = time.GetUtcNow();
+            Dictionary<string, string> loaded = await QueryAsync(cancellationToken).ConfigureAwait(false);
 
             // A write during the load invalidated the cache: use what we read, but do not keep it.
             if (before == Volatile.Read(ref generation))
             {
-                Volatile.Write(ref stored, loaded);
+                Volatile.Write(ref stored, new Snapshot(loaded, loadedAt));
             }
 
             return loaded;
@@ -139,4 +145,18 @@ internal sealed class DatabaseAdminSettings(IAdminManifest manifest, IServiceSco
             gate.Release();
         }
     }
+
+    private Dictionary<string, string>? Fresh(TimeSpan refresh) =>
+        Volatile.Read(ref stored) is { } snapshot && time.GetUtcNow() - snapshot.LoadedAt < refresh ? snapshot.Values : null;
+
+    private async Task<Dictionary<string, string>> QueryAsync(CancellationToken cancellationToken)
+    {
+        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+        SettingsDbContext db = scope.ServiceProvider.GetRequiredService<SettingsDbContext>();
+        return await db.Values.AsNoTracking()
+            .ToDictionaryAsync(row => row.Key, row => row.Value, StringComparer.Ordinal, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private sealed record Snapshot(Dictionary<string, string> Values, DateTimeOffset LoadedAt);
 }
