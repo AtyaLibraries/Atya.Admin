@@ -43,13 +43,14 @@ public sealed class AdminBuilder
         var settings = new List<AdminSettingInfo>();
         var emailTemplates = Atya.Admin.Email.AdminEmailTemplates.Platform.Select(t => new Atya.Admin.Email.AdminEmailTemplateInfo(null, t)).ToList();
         var profileFields = new List<AdminProfileFieldInfo>();
+        var pages = new List<AdminPageInfo>();
         var infos = new List<AdminModuleInfo>(ordered.Count);
 
         foreach (IAdminModule module in ordered)
         {
             AdminModuleDescriptor descriptor = module.Descriptor;
             module.ConfigureServices(Services);
-            module.Contribute(new AdminContributions(descriptor.Id, navigation, permissions, settings, emailTemplates, profileFields));
+            module.Contribute(new AdminContributions(descriptor.Id, navigation, permissions, settings, emailTemplates, profileFields, pages));
             infos.Add(new AdminModuleInfo(
                 descriptor.Id,
                 descriptor.DisplayName,
@@ -63,7 +64,8 @@ public sealed class AdminBuilder
         AdminModuleGraph.ValidateSettings(settings, declared);
         AdminModuleGraph.ValidateEmailTemplates(emailTemplates);
         AdminModuleGraph.ValidateProfileFields(profileFields, ordered.Any(m => m.Descriptor.Id == "users"));
+        AdminModuleGraph.ValidatePages(pages, declared);
 
-        return new AdminManifest(ordered, infos, sortedNavigation, declared, settings, emailTemplates, profileFields);
+        return new AdminManifest(ordered, infos, sortedNavigation, declared, settings, emailTemplates, profileFields, pages);
     }
 }

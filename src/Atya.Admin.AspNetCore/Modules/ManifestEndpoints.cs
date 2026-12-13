@@ -12,11 +12,13 @@ namespace Atya.Admin.Modules;
 /// <param name="Modules">Installed modules.</param>
 /// <param name="Navigation">Sidebar items the current user may see.</param>
 /// <param name="Permissions">Every declared permission.</param>
+/// <param name="Pages">Every declared page; the UI shows "No access" for pages the user may not open.</param>
 public sealed record AdminManifestResponse(
     string PlatformVersion,
     IReadOnlyList<AdminModuleInfo> Modules,
     IReadOnlyList<NavigationItem> Navigation,
-    IReadOnlyList<PermissionDefinition> Permissions);
+    IReadOnlyList<PermissionDefinition> Permissions,
+    IReadOnlyList<AdminPageResponse> Pages);
 
 internal static class ManifestEndpoints
 {
@@ -26,6 +28,6 @@ internal static class ManifestEndpoints
     {
         IReadOnlySet<string> granted = await permissions.GetGrantedAsync(user).ConfigureAwait(false);
         List<NavigationItem> visible = manifest.Navigation.Where(item => item.Permission is null || granted.Contains(item.Permission)).ToList();
-        return TypedResults.Ok(new AdminManifestResponse(manifest.PlatformVersion, manifest.Modules, visible, manifest.Permissions));
+        return TypedResults.Ok(new AdminManifestResponse(manifest.PlatformVersion, manifest.Modules, visible, manifest.Permissions, manifest.Pages.Select(PagePaths.ToResponse).ToList()));
     }
 }

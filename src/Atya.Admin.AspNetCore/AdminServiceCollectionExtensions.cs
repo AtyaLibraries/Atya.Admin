@@ -35,7 +35,7 @@ public static class AdminServiceCollectionExtensions
     /// <param name="configure">Chooses the modules, for example <c>admin =&gt; admin.AddModule&lt;SystemInfoModule&gt;()</c>.</param>
     /// <param name="connectionStringName">The name of the connection string under <c>ConnectionStrings</c>.</param>
     /// <returns>The same service collection.</returns>
-    /// <exception cref="AdminConfigurationException">The module set is invalid (ADM0001–ADM0019).</exception>
+    /// <exception cref="AdminConfigurationException">The module set is invalid (ADM0001–ADM0022).</exception>
     public static IServiceCollection AddAtyaAdmin(
         this IServiceCollection services,
         Action<AdminBuilder>? configure = null,
@@ -77,6 +77,9 @@ public static class AdminServiceCollectionExtensions
         AdminSecurity.AddSecurity(services);
         services.AddSingleton<PendingMigrationsState>();
         services.AddHostedService<AdminStartupService>();
+
+        // ADM0006, ADM0009, ADM0014, ADM0022: checked when the pipeline is built, when all endpoints exist.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<Microsoft.AspNetCore.Hosting.IStartupFilter, AdminEndpointStartupFilter>());
         services.AddAtyaWebHealthChecks(healthChecks => healthChecks
             .AddCheck("self", () => HealthCheckResult.Healthy(), tags: [AtyaHealthCheckTags.Live])
             .AddCheck<PostgresHealthCheck>(PostgresHealthCheck.Name, HealthStatus.Unhealthy, tags: [AtyaHealthCheckTags.Ready])

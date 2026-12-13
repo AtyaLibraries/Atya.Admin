@@ -1,7 +1,5 @@
 using Atya.Admin.Authorization;
-using Atya.Admin.Modules;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -12,14 +10,13 @@ using Npgsql;
 namespace Atya.Admin.Identity;
 
 /// <summary>
-/// Runs before the server accepts requests: validates endpoints, applies migrations (Development by default),
+/// Runs before the server accepts requests: applies migrations (Development by default),
 /// prepares the super-admin role and creates the first administrator when the user table is empty.
 /// </summary>
 internal sealed partial class AdminStartupService(
     IServiceScopeFactory scopeFactory,
     IOptions<AdminOptions> options,
     IHostEnvironment environment,
-    IAdminManifest manifest,
     PendingMigrationsState pendingMigrations,
     TimeProvider timeProvider,
     ILogger<AdminStartupService> logger) : IHostedService
@@ -29,12 +26,6 @@ internal sealed partial class AdminStartupService(
         AdminOptions settings = options.Value;
         await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
         IServiceProvider services = scope.ServiceProvider;
-
-        // ADM0006 / ADM0009: all endpoints are mapped by now; fail before the server accepts requests.
-        if (services.GetService<EndpointDataSource>() is { } endpoints)
-        {
-            AdminEndpointValidator.Validate(endpoints, AdminEndpointRouteBuilderExtensions.ApiPrefix, manifest.Permissions.Select(p => p.Name).ToList());
-        }
 
         bool migrate = settings.Database.ApplyMigrationsOnStartup ?? environment.IsDevelopment();
         if (migrate)

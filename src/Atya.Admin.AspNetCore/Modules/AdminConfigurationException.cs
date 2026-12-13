@@ -99,4 +99,13 @@ public static class AdminErrorIds
 
     /// <summary>Profile fields are declared but the Users module is not added.</summary>
     public const string ProfileFieldsWithoutUsersModule = "ADM0019";
+
+    /// <summary>A page id is malformed or does not start with its module id, or a page id or route is declared twice.</summary>
+    public const string InvalidPageId = "ADM0020";
+
+    /// <summary>A page definition is invalid: bad or reserved route, undeclared permission, empty title or label, no columns or fields, a format that does not fit, a choice without options, or an unresolvable placeholder.</summary>
+    public const string InvalidPageDefinition = "ADM0021";
+
+    /// <summary>A page uses an endpoint that the module does not map with that HTTP method.</summary>
+    public const string UnknownPageEndpoint = "ADM0022";
 }

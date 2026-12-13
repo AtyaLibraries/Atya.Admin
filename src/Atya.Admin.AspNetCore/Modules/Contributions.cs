@@ -21,6 +21,10 @@ public interface IAdminContributions
     /// <param name="definition">The field. Its key must start with the module id, for example <c>orders.department</c>. Never declare secrets.</param>
     void ProfileField(ProfileFieldDefinition definition);
 
+    /// <summary>Declares a list, detail or form page the admin UI draws. Build the definition with <see cref="AdminPage"/>.</summary>
+    /// <param name="definition">The page. Its id must start with the module id, for example <c>orders.list</c>.</param>
+    void Page(AdminPageDefinition definition);
+
     /// <summary>Declares an email template the module sends through <see cref="Atya.Admin.Email.IAdminEmailSender"/>.</summary>
     /// <param name="definition">The template. Its key must start with the module id, for example <c>orders.shipped</c>.</param>
     void EmailTemplate(Atya.Admin.Email.EmailTemplateDefinition definition);
@@ -65,8 +69,15 @@ internal sealed class AdminContributions(
     List<ModulePermission> permissions,
     List<AdminSettingInfo> settings,
     List<Atya.Admin.Email.AdminEmailTemplateInfo> emailTemplates,
-    List<AdminProfileFieldInfo>? profileFields = null) : IAdminContributions
+    List<AdminProfileFieldInfo>? profileFields = null,
+    List<AdminPageInfo>? pages = null) : IAdminContributions
 {
+    public void Page(AdminPageDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        (pages ?? throw new InvalidOperationException("Pages are not collected here.")).Add(new AdminPageInfo(moduleId, definition));
+    }
+
     public void Navigation(NavigationItem item)
     {
         ArgumentNullException.ThrowIfNull(item);

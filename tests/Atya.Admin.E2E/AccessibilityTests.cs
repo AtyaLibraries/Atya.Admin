@@ -93,6 +93,22 @@ public sealed class AccessibilityTests(E2EFixture fixture) : BrowserTest(fixture
     [Fact]
     public async Task My_account() => await AuditAsync("/account", Heading("My account"), Page.GetByRole(AriaRole.Table, new() { Name = "Active sessions" }));
 
+    [Fact]
+    public async Task Declared_list_page() => await AuditAsync("/products", Heading("Products"), Page.GetByRole(AriaRole.Table, new() { Name = "Products" }));
+
+    [Fact]
+    public async Task Declared_detail_page()
+    {
+        await SignInAsync();
+        await OpenFromNavigationAsync("Products");
+        await Page.GetByRole(AriaRole.Table, new() { Name = "Products" }).GetByRole(AriaRole.Row).Nth(1).GetByRole(AriaRole.Link).First.ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Region, new() { Name = "Stock movements" }).GetByRole(AriaRole.Table)).ToBeVisibleAsync();
+        await RunAxeAsync();
+    }
+
+    [Fact]
+    public async Task Declared_form_page() => await AuditAsync("/products/new", Page.GetByRole(AriaRole.Heading, new() { Level = 1 }), Textbox("Name"));
+
     private async Task AuditAnonymousAsync(string path, ILocator ready)
     {
         await GoToAsync(path);

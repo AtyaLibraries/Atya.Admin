@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Spinner } from "../ui/Spinner";
+import type { DeclaredPage } from "./pages";
 
 export interface AdminModuleInfo {
   id: string;
@@ -33,6 +34,8 @@ export interface AdminManifest {
   navigation: NavigationItem[];
   /** Every declared permission (platform and modules). */
   permissions: PermissionDefinition[];
+  /** Pages modules declared in C#, in declaration order; all of them, whatever the user may open. */
+  pages: DeclaredPage[];
 }
 
 const ManifestContext = createContext<AdminManifest | null>(null);
