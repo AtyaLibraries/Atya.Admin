@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <UserSecretsId>atya-helpdesk-pilot</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Atya.Admin.AspNetCore" />
+    <PackageReference Include="Atya.Admin.Ui" />
+    <PackageReference Include="Atya.Admin.Users" />
+    <PackageReference Include="Atya.Admin.Access" />
+    <PackageReference Include="Atya.Admin.Settings" />
+    <PackageReference Include="Atya.Admin.Audit" />
+    <PackageReference Include="Atya.Admin.Email" />
+    <PackageReference Include="Atya.Admin.SystemInfo" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>
