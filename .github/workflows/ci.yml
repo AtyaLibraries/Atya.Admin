@@ -150,3 +150,30 @@ jobs:
           name: packages
           path: artifacts/packages
           if-no-files-found: ignore
+
+  # The help desk in pilot/, built as an outside app would be: from the packed packages only.
+  pilot:
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/admin/package-lock.json
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # Packs, restores, builds and runs the tests (PostgreSQL in Docker).
+      - name: Build and test the pilot
+        shell: pwsh
+        run: ./pilot/build.ps1
+
+      # The context is pilot/: the folder that holds the app and its nuget.config (docs/deployment.md, "Containers").
+      - name: Build the pilot image
+        run: docker build -f pilot/HelpDesk/Dockerfile -t helpdesk pilot

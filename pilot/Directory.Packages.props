@@ -1,0 +1,22 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- The version build.ps1 packs. -->
+    <AtyaAdminVersion>0.0.0-local.pilot</AtyaAdminVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Atya.Admin.AspNetCore" Version="$(AtyaAdminVersion)" />
+    <PackageVersion Include="Atya.Admin.Ui" Version="$(AtyaAdminVersion)" />
+    <PackageVersion Include="Atya.Admin.Users" Version="$(AtyaAdminVersion)" />
+    <PackageVersion Include="Atya.Admin.Access" Version="$(AtyaAdminVersion)" />
+    <PackageVersion Include="Atya.Admin.Settings" Version="$(AtyaAdminVersion)" />
+    <PackageVersion Include="Atya.Admin.Audit" Version="$(AtyaAdminVersion)" />
+    <PackageVersion Include="Atya.Admin.Email" Version="$(AtyaAdminVersion)" />
+    <PackageVersion Include="Atya.Admin.SystemInfo" Version="$(AtyaAdminVersion)" />
+    <!-- Must match the EF Core version the Atya.Admin packages bring in. -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+  </ItemGroup>
+</Project>
