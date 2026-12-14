@@ -58,9 +58,10 @@ public sealed class EmailModule : IAdminModule
         services.AddOptions<AdminOptions>()
             .Validate(admin => admin.CacheRefreshSeconds >= 0, "Admin:CacheRefreshSeconds must be 0 or more.");
         services.AddOptions<EmailOptions>().BindConfiguration(EmailOptions.SectionName);
-        services.AddDbContext<EmailDbContext>((provider, options) =>
-            AdminDatabase.Configure(options, provider, EmailDbContext.Schema));
-        services.AddSingleton<IAdminModuleDatabase, EmailModuleDatabase>();
+        // After migrating, fail the rows a stopped server left behind.
+        services.AddAdminModuleDatabase<EmailDbContext>(
+            EmailDbContext.Schema,
+            afterMigrate: (provider, cancellationToken) => provider.GetRequiredService<EmailRecovery>().RecoverAsync(cancellationToken));
         services.AddSingleton<EmailInstance>();
         services.AddSingleton<EmailRecovery>();
         services.TryAddSingleton(EmailRetryPolicy.Default);

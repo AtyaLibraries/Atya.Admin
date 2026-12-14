@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
+using Atya.Admin.Data;
 using Atya.Admin.Identity;
 using Atya.Admin.Modules;
 using Atya.Web.HealthChecks;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -103,14 +105,30 @@ public static class AdminServiceCollectionExtensions
                 $"For local development run: dotnet user-secrets set \"ConnectionStrings:{connectionStringName}\" \"<connection string>\"")
             .ValidateOnStart();
 
-        services.AddSingleton(provider =>
-        {
-            AdminDatabaseOptions options = provider.GetRequiredService<IOptions<AdminDatabaseOptions>>().Value;
-            return new NpgsqlDataSourceBuilder(options.ConnectionString).Build();
-        });
+        services.AddSingleton<AdminOfflineState>();
+        services.AddSingleton(provider => new NpgsqlDataSourceBuilder(ConnectionString(provider)).Build());
 
         services.AddDbContext<AdminIdentityDbContext>((provider, options) =>
             AdminIdentityDbContext.Configure(options, provider.GetRequiredService<NpgsqlDataSource>()));
+    }
+
+    // Writing the SQL scripts and "dotnet ef migrations add" never connect, so they work without a connection string.
+    private static string? ConnectionString(IServiceProvider provider)
+    {
+        const string Offline = "Host=offline;Database=offline";
+        if (provider.GetRequiredService<AdminOfflineState>().IsOffline)
+        {
+            return Offline;
+        }
+
+        try
+        {
+            return provider.GetRequiredService<IOptions<AdminDatabaseOptions>>().Value.ConnectionString;
+        }
+        catch (OptionsValidationException) when (EF.IsDesignTime)
+        {
+            return Offline;
+        }
     }
 
     private static void AddIdentity(IServiceCollection services)

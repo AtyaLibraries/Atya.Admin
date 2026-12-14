@@ -44,7 +44,7 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-await app.RunAsync();
+await app.RunAtyaAdminAsync();
 
 /// <summary>Entry point, public so integration tests can host the app.</summary>
 public partial class Program;

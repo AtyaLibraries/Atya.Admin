@@ -1,4 +1,5 @@
 using Atya.Admin.Modules;
+using Atya.Admin.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -45,6 +46,12 @@ internal sealed partial class EmailRecovery(IServiceScopeFactory scopeFactory, E
         DateTimeOffset cutoff = time.GetUtcNow() - StaleAfter;
         await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
         EmailDbContext db = scope.ServiceProvider.GetRequiredService<EmailDbContext>();
+
+        // Before the SQL scripts are applied there is nothing to recover, and the query would log an error every minute.
+        if (await AdminMigrations.IsNewAsync(db, cancellationToken).ConfigureAwait(false))
+        {
+            return 0;
+        }
 
         // A row without a heartbeat was written before ownership existed: its age is the time since it was created.
         int count = await db.Deliveries
@@ -174,7 +181,7 @@ internal sealed partial class EmailDeliveryWorker(
 
     /// <summary>
     /// The database may not be migrated yet when the host starts workers (migrations run in a later startup step);
-    /// <see cref="EmailModuleDatabase"/> sweeps right after migrating, this covers hosts whose migrations were applied beforehand.
+    /// the email module also sweeps right after migrating, this covers hosts whose migrations were applied beforehand.
     /// </summary>
     private async Task RecoverWithRetryAsync(CancellationToken stoppingToken)
     {

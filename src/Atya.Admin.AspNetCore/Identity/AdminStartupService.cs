@@ -1,4 +1,5 @@
 using Atya.Admin.Authorization;
+using Atya.Admin.Data;
 using Atya.Admin.Modules;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -36,10 +37,11 @@ internal sealed partial class AdminStartupService(
         IServiceProvider services = scope.ServiceProvider;
 
         bool migrate = settings.Database.ApplyMigrationsOnStartup ?? environment.IsDevelopment();
+        bool identityIsNew = false;
         if (migrate)
         {
             AdminIdentityDbContext db = services.GetRequiredService<AdminIdentityDbContext>();
-            await db.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
+            await AdminMigrations.MigrateAsync(db, cancellationToken).ConfigureAwait(false);
             LogMigrationsApplied(logger, AdminIdentityDbContext.Schema);
 
             foreach (IAdminModuleDatabase moduleDatabase in services.GetServices<IAdminModuleDatabase>())
@@ -48,13 +50,17 @@ internal sealed partial class AdminStartupService(
                 LogMigrationsApplied(logger, moduleDatabase.Schema);
             }
         }
-
         else
         {
-            await CheckPendingMigrationsAsync(services, cancellationToken).ConfigureAwait(false);
+            identityIsNew = await CheckPendingMigrationsAsync(services, cancellationToken).ConfigureAwait(false);
         }
 
         CheckConfiguration(settings);
+
+        if (identityIsNew)
+        {
+            return; // no tables yet; the pending migrations warning says what to do
+        }
 
         try
         {
@@ -106,13 +112,16 @@ internal sealed partial class AdminStartupService(
         }
     }
 
-    private async Task CheckPendingMigrationsAsync(IServiceProvider services, CancellationToken cancellationToken)
+    /// <returns><see langword="true"/> when the identity schema has not been created at all.</returns>
+    private async Task<bool> CheckPendingMigrationsAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
         var pending = new List<string>();
+        bool identityIsNew = false;
         try
         {
             AdminIdentityDbContext db = services.GetRequiredService<AdminIdentityDbContext>();
-            if ((await db.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any())
+            identityIsNew = await AdminMigrations.IsNewAsync(db, cancellationToken).ConfigureAwait(false);
+            if (identityIsNew || await AdminMigrations.HasPendingAsync(db, cancellationToken).ConfigureAwait(false))
             {
                 pending.Add(AdminIdentityDbContext.Schema);
             }
@@ -129,7 +138,7 @@ internal sealed partial class AdminStartupService(
         {
             // Database unreachable: the postgres health check reports it.
             LogPendingMigrationsCheckFailed(logger, exception);
-            return;
+            return false;
         }
 
         if (pending.Count > 0)
@@ -137,6 +146,8 @@ internal sealed partial class AdminStartupService(
             pendingMigrations.Set(pending);
             LogPendingMigrations(logger, string.Join(", ", pending));
         }
+
+        return identityIsNew;
     }
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;

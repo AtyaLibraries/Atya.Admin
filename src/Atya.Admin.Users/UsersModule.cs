@@ -60,9 +60,7 @@ public sealed class UsersModule : IAdminModule
     public void ConfigureServices(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.AddDbContext<ProfileDbContext>((provider, options) =>
-            AdminDatabase.Configure(options, provider, ProfileDbContext.Schema));
-        services.AddSingleton<IAdminModuleDatabase, ProfileModuleDatabase>();
+        services.AddAdminModuleDatabase<ProfileDbContext>(ProfileDbContext.Schema);
         services.AddScoped<ProfileFieldStore>();
         services.AddScoped<IValidator<UserInput>, UserInputValidator>();
         services.AddSingleton<IValidator<ListUsersQuery>, ListUsersQueryValidator>();

@@ -1,7 +1,6 @@
 using Atya.Admin.Modules;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Atya.Admin.Settings;
 
@@ -92,25 +91,5 @@ internal sealed class SettingsDbContextDesignFactory : IDesignTimeDbContextFacto
         var builder = new DbContextOptionsBuilder<SettingsDbContext>();
         AdminDatabase.ConfigureDesignTime(builder, SettingsDbContext.Schema);
         return new SettingsDbContext(builder.Options);
-    }
-}
-
-/// <summary>Applies the settings migrations at startup (see <see cref="IAdminModuleDatabase"/>).</summary>
-internal sealed class SettingsModuleDatabase(IServiceScopeFactory scopeFactory) : IAdminModuleDatabase
-{
-    public string Schema => SettingsDbContext.Schema;
-
-    public async Task MigrateAsync(CancellationToken cancellationToken)
-    {
-        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
-        SettingsDbContext db = scope.ServiceProvider.GetRequiredService<SettingsDbContext>();
-        await db.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task<bool> HasPendingMigrationsAsync(CancellationToken cancellationToken)
-    {
-        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
-        SettingsDbContext db = scope.ServiceProvider.GetRequiredService<SettingsDbContext>();
-        return (await db.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any();
     }
 }
