@@ -29,9 +29,6 @@ public sealed record SecurityUserRow(
 /// <summary>A role row of the unused-roles section.</summary>
 public sealed record SecurityRoleRow(Guid Id, string Name, string? Description);
 
-/// <summary>One page of a security report section.</summary>
-public sealed record SecurityPageResponse<T>(IReadOnlyList<T> Items, int PageNumber, int PageSize, int TotalCount, int TotalPages);
-
 /// <summary>The dashboard numbers and the security report, read from Identity data in the database.</summary>
 internal static class UserSecurityEndpoints
 {
@@ -155,12 +152,8 @@ internal static class UserSecurityEndpoints
         return Results.Ok(Page(rows, request, total));
     }
 
-    private static SecurityPageResponse<T> Page<T>(List<T> items, PageRequest request, int total)
-    {
-        Result<PagedResult<T>> paged = PagedResult.Create<T>(items, request, total);
-        PagedResult<T> result = paged.Value;
-        return new SecurityPageResponse<T>(items, result.PageNumber, result.PageSize, result.TotalCount, result.TotalPages);
-    }
+    private static AdminPagedResult<T> Page<T>(List<T> items, PageRequest request, int total) =>
+        AdminPagedResult.Create(items, request.PageNumber, request.PageSize, total);
 
     /// <summary>Enabled, not a pending invitation, in super-admin or a role that grants admin.access, with neither two-factor nor a passkey.</summary>
     private static IQueryable<AdminUser> AdminsQuery(AdminIdentityDbContext db) =>

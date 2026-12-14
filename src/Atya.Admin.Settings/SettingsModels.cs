@@ -50,19 +50,6 @@ public sealed record SettingResponse(
 /// <param name="NewValue">The new stored value; <see langword="null"/> when reset to the default.</param>
 public sealed record SettingChangeResponse(DateTimeOffset ChangedAt, string ChangedBy, object? OldValue, object? NewValue);
 
-/// <summary>One page of a setting's history, newest first.</summary>
-/// <param name="Items">The changes on this page.</param>
-/// <param name="PageNumber">One-based page number.</param>
-/// <param name="PageSize">Page size.</param>
-/// <param name="TotalCount">Total changes.</param>
-/// <param name="TotalPages">Total pages.</param>
-public sealed record SettingHistoryResponse(
-    IReadOnlyList<SettingChangeResponse> Items,
-    int PageNumber,
-    int PageSize,
-    int TotalCount,
-    int TotalPages);
-
 /// <summary>Body of <c>PUT /api/admin/settings/{key}</c>.</summary>
 /// <param name="Value">The new value.</param>
 /// <param name="Version">The version the caller saw.</param>

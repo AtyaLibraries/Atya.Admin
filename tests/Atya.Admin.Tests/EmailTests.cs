@@ -106,7 +106,7 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
         mail.Html.Should().Contain("Hello " + address).And.Contain("Atya Admin");
         mail.Text.Should().Contain("Hello " + address);
 
-        AuditEntryResponse entry = (await admin.GetFromJsonAsync<AuditPageResponse>(new Uri("/api/admin/audit?action=email.test", UriKind.Relative), Ct))!.Items.Should().ContainSingle().Which;
+        AuditEntryResponse entry = (await admin.GetFromJsonAsync<AdminPagedResult<AuditEntryResponse>>(new Uri("/api/admin/audit?action=email.test", UriKind.Relative), Ct))!.Items.Should().ContainSingle().Which;
         entry.Outcome.Should().Be("succeeded");
         entry.StatusCode.Should().Be(202);
         entry.ModuleId.Should().Be("email");
@@ -396,7 +396,7 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
             await InsertAsync(connectionString, "email.test", $"bulk{i}@example.test", "sent", now.AddMinutes(-i));
         }
 
-        EmailDeliveryPageResponse all = await GetPageAsync(admin, string.Empty);
+        AdminPagedResult<EmailDeliveryResponse> all = await GetPageAsync(admin, string.Empty);
         all.PageNumber.Should().Be(1);
         all.PageSize.Should().Be(50);
         all.TotalCount.Should().Be(30);
@@ -406,7 +406,7 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
         all.Items[0].ToAddress.Should().Be("bulk1@example.test");
         all.Items[^1].ToAddress.Should().Be("alice@example.test");
 
-        EmailDeliveryPageResponse third = await GetPageAsync(admin, "?page=3&pageSize=10");
+        AdminPagedResult<EmailDeliveryResponse> third = await GetPageAsync(admin, "?page=3&pageSize=10");
         third.Items.Should().HaveCount(10);
         (third.PageNumber, third.PageSize, third.TotalCount, third.TotalPages).Should().Be((3, 10, 30, 3));
         third.Items[0].ToAddress.Should().Be("bulk21@example.test");
@@ -645,8 +645,8 @@ public sealed class EmailTests(PostgresFixture postgres, MailpitFixture mailpit)
         await users.AddToRoleAsync(user, role.Name!);
     }
 
-    private static async Task<EmailDeliveryPageResponse> GetPageAsync(HttpClient client, string query) =>
-        (await client.GetFromJsonAsync<EmailDeliveryPageResponse>(Url("/deliveries" + query), Ct))!;
+    private static async Task<AdminPagedResult<EmailDeliveryResponse>> GetPageAsync(HttpClient client, string query) =>
+        (await client.GetFromJsonAsync<AdminPagedResult<EmailDeliveryResponse>>(Url("/deliveries" + query), Ct))!;
 
     private static async Task<string[]> ErrorFieldsAsync(HttpClient client, string path)
     {

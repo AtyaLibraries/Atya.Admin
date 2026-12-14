@@ -258,8 +258,7 @@ internal static class SettingEndpoints
         List<SettingChangeResponse> items = rows
             .Select(c => new SettingChangeResponse(c.ChangedAt, c.ChangedByEmail, SettingJson.ToPlain(c.OldValue), SettingJson.ToPlain(c.NewValue)))
             .ToList();
-        int totalPages = (int)Math.Ceiling(total / (double)pageSize);
-        return Results.Ok(new SettingHistoryResponse(items, page, pageSize, total, totalPages));
+        return Results.Ok(AdminPagedResult.Create(items, page, pageSize, total));
     }
 
     private static async Task<IResult?> TrySaveAsync(SettingsDbContext db, DatabaseAdminSettings cache, CancellationToken cancellationToken)

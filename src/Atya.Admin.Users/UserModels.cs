@@ -29,19 +29,6 @@ public sealed record UserResponse(
     bool EmailConfirmed = true,
     IReadOnlyDictionary<string, object?>? Profile = null);
 
-/// <summary>One page of users.</summary>
-/// <param name="Items">The users on this page.</param>
-/// <param name="PageNumber">One-based page number.</param>
-/// <param name="PageSize">Page size.</param>
-/// <param name="TotalCount">Total users matching the search.</param>
-/// <param name="TotalPages">Total pages.</param>
-public sealed record UserPageResponse(
-    IReadOnlyList<UserResponse> Items,
-    int PageNumber,
-    int PageSize,
-    int TotalCount,
-    int TotalPages);
-
 /// <summary>Body of <c>POST /api/admin/users</c>.</summary>
 public sealed record CreateUserRequest(string? Email, string? DisplayName, string? Password);
 

@@ -302,7 +302,7 @@ public sealed class ProfileFieldEndpointTests(PostgresFixture postgres)
         await PutAsync(admin, carol, Values(("demo.department", "Sales")));
 
         async Task<string[]> Emails(string query) =>
-            (await admin.GetFromJsonAsync<UserPageResponse>(Url("?" + query), Ct))!.Items.Select(i => i.Email).Order(StringComparer.Ordinal).ToArray();
+            (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(Url("?" + query), Ct))!.Items.Select(i => i.Email).Order(StringComparer.Ordinal).ToArray();
 
         (await Emails("field=demo.department&fieldValue=Sales")).Should().Equal("alice@example.test", "carol@example.test");
         (await Emails("field=demo.department&fieldValue=sales")).Should().BeEmpty("a choice matches exactly");
@@ -317,7 +317,7 @@ public sealed class ProfileFieldEndpointTests(PostgresFixture postgres)
         (await Emails("field=demo.department&fieldValue=")).Should().HaveCount(4, "an empty value does not filter");
         (await Emails("field=demo.department&fieldValue=Sales&search=carol")).Should().Equal("carol@example.test");
 
-        UserPageResponse page = (await admin.GetFromJsonAsync<UserPageResponse>(Url("?sort=email&pageSize=10"), Ct))!;
+        AdminPagedResult<UserResponse> page = (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(Url("?sort=email&pageSize=10"), Ct))!;
         page.Items.Single(i => i.Id == alice).Profile!.Keys.Should().BeEquivalentTo(
             ["demo.department", "demo.team-size", "demo.remote", "demo.badge", "demo.birthday"], "only ShowInList fields are included");
         page.Items.Single(i => i.Id == carol).Profile!.Should().ContainSingle().Which.Key.Should().Be("demo.department");
@@ -367,7 +367,7 @@ public sealed class ProfileFieldEndpointTests(PostgresFixture postgres)
         (await ValuesAsync(await admin.GetAsync(Url($"/{kept}/profile"), Ct))).TryGetProperty("demo.retired", out _).Should().BeFalse();
         (await PutAsync(admin, kept, Values(("demo.department", "Support")))).StatusCode.Should().Be(HttpStatusCode.OK);
         (await StoredKeysAsync(factory, kept)).Should().BeEquivalentTo(["demo.department", "demo.team-size", "demo.retired"], "undeclared rows are neither returned nor deleted");
-        (await admin.GetFromJsonAsync<UserPageResponse>(Url("?search=kept"), Ct))!.Items.Single().Profile!.Should().NotContainKey("demo.retired");
+        (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(Url("?search=kept"), Ct))!.Items.Single().Profile!.Should().NotContainKey("demo.retired");
 
         (await admin.DeleteAsync(Url($"/{doomed}"), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await StoredKeysAsync(factory, doomed)).Should().BeEmpty();
@@ -396,7 +396,7 @@ public sealed class ProfileFieldEndpointTests(PostgresFixture postgres)
     }
 
     private static async Task<AuditEntryResponse[]> GetAuditAsync(HttpClient client, string action) =>
-        (await client.GetFromJsonAsync<AuditPageResponse>(new Uri("/api/admin/audit?action=" + action, UriKind.Relative), Ct))!.Items.ToArray();
+        (await client.GetFromJsonAsync<AdminPagedResult<AuditEntryResponse>>(new Uri("/api/admin/audit?action=" + action, UriKind.Relative), Ct))!.Items.ToArray();
 
     private static Task<HttpResponseMessage> PutAsync(HttpClient client, Guid userId, object body) =>
         client.PutAsJsonAsync(Url($"/{userId}/profile"), body, Ct);

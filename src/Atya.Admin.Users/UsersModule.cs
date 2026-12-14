@@ -168,8 +168,8 @@ public sealed class UsersModule : IAdminModule
         IQueryable<AdminUser> query = users.Users.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search))
         {
-            string pattern = "%" + search.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
-            query = query.Where(u => EF.Functions.ILike(u.Email!, pattern, "\\") || EF.Functions.ILike(u.DisplayName!, pattern, "\\"));
+            string pattern = AdminSearch.ContainsPattern(search);
+            query = query.Where(u => EF.Functions.ILike(u.Email!, pattern, AdminSearch.EscapeCharacter) || EF.Functions.ILike(u.DisplayName!, pattern, AdminSearch.EscapeCharacter));
         }
 
         if (!string.IsNullOrWhiteSpace(role))
@@ -202,9 +202,7 @@ public sealed class UsersModule : IAdminModule
             items.Add(UserMapping.ToResponse(row, await RolesOfAsync(users, row).ConfigureAwait(false), now) with { Profile = profiles[row.Id] });
         }
 
-        Result<PagedResult<UserResponse>> paged = PagedResult.Create<UserResponse>(items, request, total);
-        PagedResult<UserResponse> result = paged.Value;
-        return Results.Ok(new UserPageResponse(items, result.PageNumber, result.PageSize, result.TotalCount, result.TotalPages));
+        return Results.Ok(AdminPagedResult.Create(items, request.PageNumber, request.PageSize, total));
     }
 
     internal static async Task<IResult> GetAsync(Guid id, UserManager<AdminUser> users, TimeProvider time)

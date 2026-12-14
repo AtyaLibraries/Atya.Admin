@@ -237,10 +237,10 @@ public sealed class EmailTemplateEditorTests(PostgresFixture postgres, MailpitFi
         (listed.IsCustomized, listed.Version, listed.Subject, listed.UpdatedBy).Should().Be((true, 2, "Second {{code}}", AdminEmailAddress));
         (await admin.GetFromJsonAsync<EmailTemplateListItem[]>(new Uri("/api/admin/email/templates", UriKind.Relative), Ct))!.Single(t => t.Key == "email.test").IsCustomized.Should().BeFalse();
 
-        TemplateVersionPage history = (await admin.GetFromJsonAsync<TemplateVersionPage>(Url($"/{Key}/versions"), Ct))!;
+        AdminPagedResult<TemplateVersionItem> history = (await admin.GetFromJsonAsync<AdminPagedResult<TemplateVersionItem>>(Url($"/{Key}/versions"), Ct))!;
         history.Items.Select(i => (i.Version, i.Action, i.Subject, i.ChangedBy)).Should().Equal((2, "update", "Second {{code}}", AdminEmailAddress), (1, "update", "Custom {{code}}", AdminEmailAddress));
         (history.PageNumber, history.PageSize, history.TotalCount, history.TotalPages).Should().Be((1, 50, 2, 1));
-        (await admin.GetFromJsonAsync<TemplateVersionPage>(Url($"/{Key}/versions?page=2&pageSize=1"), Ct))!.Items.Should().ContainSingle().Which.Version.Should().Be(1);
+        (await admin.GetFromJsonAsync<AdminPagedResult<TemplateVersionItem>>(Url($"/{Key}/versions?page=2&pageSize=1"), Ct))!.Items.Should().ContainSingle().Which.Version.Should().Be(1);
         TemplateVersionDetail v1 = (await admin.GetFromJsonAsync<TemplateVersionDetail>(Url($"/{Key}/versions/1"), Ct))!;
         (v1.Subject, v1.Action).Should().Be(("Custom {{code}}", "update"));
         v1.Html.Should().Contain(Marker);
@@ -252,7 +252,7 @@ public sealed class EmailTemplateEditorTests(PostgresFixture postgres, MailpitFi
         (back.IsCustomized, back.Version).Should().Be((false, 0));
         back.Current.Should().Be(back.Default);
 
-        TemplateVersionPage afterReset = (await admin.GetFromJsonAsync<TemplateVersionPage>(Url($"/{Key}/versions"), Ct))!;
+        AdminPagedResult<TemplateVersionItem> afterReset = (await admin.GetFromJsonAsync<AdminPagedResult<TemplateVersionItem>>(Url($"/{Key}/versions"), Ct))!;
         afterReset.Items.Select(i => (i.Version, i.Action)).Should().Equal((2, "reset"), (2, "update"), (1, "update"));
         (await admin.GetFromJsonAsync<TemplateVersionDetail>(Url($"/{Key}/versions/2"), Ct))!.Action.Should().Be("update", "the version number points at the saved content");
 
@@ -304,7 +304,7 @@ public sealed class EmailTemplateEditorTests(PostgresFixture postgres, MailpitFi
         (await Errors(Body(html: Html("<a href=\"javascript:x()\" onclick=\"y()\">z</a>"))))["html"].Should().Equal("This HTML contains content that is not allowed: javascript: URLs, on* attributes.");
 
         (await admin.GetFromJsonAsync<EmailTemplateDetail>(Url("/" + Key), Ct))!.IsCustomized.Should().BeFalse();
-        (await admin.GetFromJsonAsync<TemplateVersionPage>(Url($"/{Key}/versions"), Ct))!.TotalCount.Should().Be(0);
+        (await admin.GetFromJsonAsync<AdminPagedResult<TemplateVersionItem>>(Url($"/{Key}/versions"), Ct))!.TotalCount.Should().Be(0);
 
         // The same checks guard preview and test send.
         HttpResponseMessage preview = await admin.PostAsJsonAsync(Url($"/{Key}/preview"), new { subject = "x", html = Html("<iframe></iframe>"), text = "{{link}} {{code}}" }, Ct);
@@ -488,7 +488,7 @@ public sealed class EmailTemplateEditorTests(PostgresFixture postgres, MailpitFi
         mail.Text.Should().Contain("Open http://localhost/admin/preview-link code [code] Atya Admin");
 
         (await admin.GetFromJsonAsync<EmailTemplateDetail>(Url("/" + Key), Ct))!.IsCustomized.Should().BeFalse();
-        AuditEntryResponse entry = (await admin.GetFromJsonAsync<AuditPageResponse>(new Uri("/api/admin/audit?action=email.templates.test", UriKind.Relative), Ct))!.Items.Should().ContainSingle().Which;
+        AuditEntryResponse entry = (await admin.GetFromJsonAsync<AdminPagedResult<AuditEntryResponse>>(new Uri("/api/admin/audit?action=email.templates.test", UriKind.Relative), Ct))!.Items.Should().ContainSingle().Which;
         (entry.Outcome, entry.StatusCode, entry.TargetType, entry.TargetId).Should().Be(("succeeded", 202, "email-template", Key));
         (await CountMatchingAsync(connectionString, "audit.audit_entries", Marker)).Should().Be(0);
     }
@@ -505,7 +505,7 @@ public sealed class EmailTemplateEditorTests(PostgresFixture postgres, MailpitFi
         (await admin.PutAsJsonAsync(Url("/" + Key), Body(subject: "Stale {{code}}"), Ct)).StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await admin.PostAsJsonAsync(Url($"/{Key}/reset"), new { version = 2 }, Ct)).EnsureSuccessStatusCode();
 
-        AuditEntryResponse[] updates = (await admin.GetFromJsonAsync<AuditPageResponse>(new Uri("/api/admin/audit?action=email.templates.update", UriKind.Relative), Ct))!.Items.ToArray();
+        AuditEntryResponse[] updates = (await admin.GetFromJsonAsync<AdminPagedResult<AuditEntryResponse>>(new Uri("/api/admin/audit?action=email.templates.update", UriKind.Relative), Ct))!.Items.ToArray();
         updates.Select(e => (e.Outcome, e.StatusCode)).Should().Equal(("failed", 409), ("succeeded", 200), ("succeeded", 200));
         (string[] parts, int from, int to) = ChangeOf(updates[1]);
         parts.Should().Equal("subject");
@@ -516,7 +516,7 @@ public sealed class EmailTemplateEditorTests(PostgresFixture postgres, MailpitFi
         updates[1].TargetType.Should().Be("email-template");
         updates[1].TargetId.Should().Be(Key);
 
-        AuditEntryResponse reset = (await admin.GetFromJsonAsync<AuditPageResponse>(new Uri("/api/admin/audit?action=email.templates.reset", UriKind.Relative), Ct))!.Items.Should().ContainSingle().Which;
+        AuditEntryResponse reset = (await admin.GetFromJsonAsync<AdminPagedResult<AuditEntryResponse>>(new Uri("/api/admin/audit?action=email.templates.reset", UriKind.Relative), Ct))!.Items.Should().ContainSingle().Which;
         reset.Outcome.Should().Be("succeeded");
         reset.Changes!.Value.EnumerateArray().Single().GetProperty("field").GetString().Should().Be("version");
 

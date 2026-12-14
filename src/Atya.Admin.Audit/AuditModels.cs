@@ -21,9 +21,6 @@ public sealed record AuditEntryResponse(
     string? UserAgent,
     string? TraceId);
 
-/// <summary>A page of audit entries, newest first.</summary>
-public sealed record AuditPageResponse(IReadOnlyList<AuditEntryResponse> Items, int PageNumber, int PageSize, int TotalCount, int TotalPages);
-
 /// <summary>One calendar day (in the requested time zone) of <c>GET /sign-ins</c>.</summary>
 public sealed record SignInDayResponse(string Date, int SignIns, int Failed);
 

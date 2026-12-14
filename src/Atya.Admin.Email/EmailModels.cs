@@ -12,9 +12,6 @@ public sealed record EmailStatusResponse(bool Enabled, bool TransportConfigured,
 /// <summary>A delivery log row as returned by the API.</summary>
 public sealed record EmailDeliveryResponse(long Id, string Template, string ToAddress, string Status, int Attempts, string? LastError, DateTimeOffset CreatedAt, DateTimeOffset? SentAt);
 
-/// <summary>A page of deliveries, newest first.</summary>
-public sealed record EmailDeliveryPageResponse(IReadOnlyList<EmailDeliveryResponse> Items, int PageNumber, int PageSize, int TotalCount, int TotalPages);
-
 /// <summary>The three editable parts of a template.</summary>
 public sealed record TemplateContent(string Subject, string Html, string Text);
 
@@ -64,9 +61,6 @@ public sealed record TemplatePreviewResponse(string Subject, string Text, string
 
 /// <summary>A saved version in the history list.</summary>
 public sealed record TemplateVersionItem(int Version, string Action, DateTimeOffset ChangedAt, string ChangedBy, string Subject);
-
-/// <summary>A page of versions, newest first.</summary>
-public sealed record TemplateVersionPage(IReadOnlyList<TemplateVersionItem> Items, int PageNumber, int PageSize, int TotalCount, int TotalPages);
 
 /// <summary>One saved version with its content.</summary>
 public sealed record TemplateVersionDetail(int Version, string Subject, string Html, string Text, string Action, DateTimeOffset ChangedAt, string ChangedBy);

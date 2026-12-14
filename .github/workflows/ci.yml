@@ -49,7 +49,7 @@ jobs:
       - name: Test
         run: dotnet test --project tests/Atya.Admin.Tests -c Release --no-build
 
-      # Idempotent SQL per schema (identity, settings, audit, email, profile) for production deployments.
+      # Idempotent SQL per schema (identity, settings, audit, email, profile), written by the demo host's atya-admin sql command.
       - name: Generate migration scripts
         shell: pwsh
         run: ./scripts/migrations-sql.ps1

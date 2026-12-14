@@ -63,10 +63,12 @@ public static class AdminServiceCollectionExtensions
         services.AddOptions<AdminOptions>()
             .BindConfiguration(AdminOptions.SectionName)
             .Validate(
-                options => string.IsNullOrWhiteSpace(options.PublicBaseUrl) || Email.AdminLinks.TryNormalize(options.PublicBaseUrl, out _),
+                options => string.IsNullOrWhiteSpace(options.PublicBaseUrl) || AdminLinks.TryNormalize(options.PublicBaseUrl, out _),
                 "'Admin:PublicBaseUrl' must be an absolute http or https URL, for example https://admin.example.com.")
             .ValidateOnStart();
         services.AddHttpContextAccessor();
+        services.AddSingleton<IAdminLinks, AdminLinks>();
+        services.AddScoped<IAdminUsers, AdminUsers>();
         services.AddSingleton<Email.AdminVerificationThrottle>();
         services.AddScoped<Email.IAdminAccountEmails, Email.AdminAccountEmails>();
         services.AddScoped<AdminSignInNotifier>();

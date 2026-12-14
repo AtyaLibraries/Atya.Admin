@@ -227,7 +227,7 @@ public sealed class ProductPagesEndpointTests(PostgresFixture postgres)
         again.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await again.Content.ReadFromJsonAsync<JsonNode>(Ct))!["detail"]!.GetValue<string>().Should().Be("The product is already archived.");
 
-        AuditPageResponse log = (await client.GetFromJsonAsync<AuditPageResponse>(Url("/api/admin/audit?targetType=product&pageSize=100"), Json, Ct))!;
+        AdminPagedResult<AuditEntryResponse> log = (await client.GetFromJsonAsync<AdminPagedResult<AuditEntryResponse>>(Url("/api/admin/audit?targetType=product&pageSize=100"), Json, Ct))!;
         log.Items.Where(e => e.Outcome == AdminAuditOutcome.Succeeded).Select(e => e.Action)
             .Should().BeEquivalentTo("products.create", "products.update", "products.archive");
         log.Items.Where(e => e.TargetId == product.Id.ToString()).Should().OnlyContain(e => e.TargetLabel == "Test Lamp");

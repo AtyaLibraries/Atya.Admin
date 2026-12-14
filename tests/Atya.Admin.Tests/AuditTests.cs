@@ -294,7 +294,7 @@ public sealed partial class AuditTests(PostgresFixture postgres)
         wrong.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         right.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        AuditPageResponse page = (await anonymous.GetFromJsonAsync<AuditPageResponse>(Url("?action=auth.login"), Ct))!;
+        AdminPagedResult<AuditEntryResponse> page = (await anonymous.GetFromJsonAsync<AdminPagedResult<AuditEntryResponse>>(Url("?action=auth.login"), Ct))!;
 
         page.Items.Should().HaveCount(3);
         AuditEntryResponse success = page.Items[0];
@@ -404,7 +404,7 @@ public sealed partial class AuditTests(PostgresFixture postgres)
             (await CountMatchingAsync(connectionString, secret)).Should().Be(0, "the audit log must never contain a password");
         }
 
-        AuditEntryResponse resetEntry = (await anonymous.GetFromJsonAsync<AuditPageResponse>(Url("?action=users.reset-password"), Ct))!.Items.Single();
+        AuditEntryResponse resetEntry = (await anonymous.GetFromJsonAsync<AdminPagedResult<AuditEntryResponse>>(Url("?action=users.reset-password"), Ct))!.Items.Single();
         resetEntry.Note.Should().Be("Password reset by an administrator");
         resetEntry.Changes.Should().BeNull();
     }
@@ -446,7 +446,7 @@ public sealed partial class AuditTests(PostgresFixture postgres)
         ChangeValue(disabled, "isDisabled", "new").GetBoolean().Should().BeTrue();
 
         // Everything about the user is one query away.
-        AuditPageResponse forUser = await GetPageAsync(admin, $"?targetType=user&targetId={user.Id}");
+        AdminPagedResult<AuditEntryResponse> forUser = await GetPageAsync(admin, $"?targetType=user&targetId={user.Id}");
         forUser.Items.Select(e => e.Action).Should().Equal("users.disable", "users.update", "users.create");
     }
 
@@ -624,13 +624,13 @@ public sealed partial class AuditTests(PostgresFixture postgres)
         await log.RecordAsync(Entry(t0.AddMinutes(4), "test.gamma", "succeeded", 204, null, null, null, null, null), Ct);
         await log.RecordAsync(Entry(t0.AddMinutes(5), "test.alpha", "succeeded", 200, bob, "bob@example.test", "user", "u-1", "Carol Smith"), Ct);
 
-        AuditPageResponse all = await GetPageAsync(admin, "?search=test.&pageSize=200");
+        AdminPagedResult<AuditEntryResponse> all = await GetPageAsync(admin, "?search=test.&pageSize=200");
         all.Items.Select(e => e.Action).Should().Equal("test.alpha", "test.gamma", "test.alpha", "test.beta", "test.alpha");
         all.Items.Select(e => e.OccurredAt).Should().BeInDescendingOrder();
         all.TotalCount.Should().Be(5);
         all.TotalPages.Should().Be(1);
 
-        AuditPageResponse page2 = await GetPageAsync(admin, "?search=test.&pageSize=2&page=2");
+        AdminPagedResult<AuditEntryResponse> page2 = await GetPageAsync(admin, "?search=test.&pageSize=2&page=2");
         page2.PageNumber.Should().Be(2);
         page2.PageSize.Should().Be(2);
         page2.TotalCount.Should().Be(5);
@@ -653,7 +653,7 @@ public sealed partial class AuditTests(PostgresFixture postgres)
         string from = Uri.EscapeDataString(t0.AddMinutes(2).ToString("O"));
         string to = Uri.EscapeDataString(t0.AddMinutes(4).ToString("O"));
         (await GetPageAsync(admin, $"?action=test.beta&from={from}&to={to}")).TotalCount.Should().Be(1);
-        AuditPageResponse window = await GetPageAsync(admin, $"?search=test.&from={from}&to={to}");
+        AdminPagedResult<AuditEntryResponse> window = await GetPageAsync(admin, $"?search=test.&from={from}&to={to}");
         window.Items.Select(e => e.Action).Should().Equal("test.gamma", "test.alpha", "test.beta");
         (await GetPageAsync(admin, $"?search=test.&from={to}")).Items.Select(e => e.Action).Should().Equal("test.alpha", "test.gamma");
 
@@ -842,8 +842,8 @@ public sealed partial class AuditTests(PostgresFixture postgres)
     private static JsonElement ChangeValue(AuditEntryResponse entry, string field, string side) =>
         entry.Changes!.Value.EnumerateArray().Single(c => c.GetProperty("field").GetString() == field).GetProperty(side);
 
-    private static async Task<AuditPageResponse> GetPageAsync(HttpClient client, string query) =>
-        (await client.GetFromJsonAsync<AuditPageResponse>(Url(query), Ct))!;
+    private static async Task<AdminPagedResult<AuditEntryResponse>> GetPageAsync(HttpClient client, string query) =>
+        (await client.GetFromJsonAsync<AdminPagedResult<AuditEntryResponse>>(Url(query), Ct))!;
 
     private static async Task<AuditEntryResponse> SingleAsync(HttpClient client, string action) =>
         (await GetPageAsync(client, "?action=" + action)).Items.Single();
