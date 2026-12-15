@@ -11,7 +11,9 @@ import {
   Server,
   Settings,
   Shield,
+  ShieldAlert,
   ShoppingCart,
+  Ticket,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -33,7 +35,9 @@ const icons: Record<string, LucideIcon> = {
   server: Server,
   settings: Settings,
   shield: Shield,
+  "shield-alert": ShieldAlert,
   "shopping-cart": ShoppingCart,
+  ticket: Ticket,
   users: Users,
 };
 
