@@ -109,6 +109,35 @@ public sealed class AccessibilityTests(E2EFixture fixture) : BrowserTest(fixture
     [Fact]
     public async Task Declared_form_page() => await AuditAsync("/products/new", Page.GetByRole(AriaRole.Heading, new() { Level = 1 }), Textbox("Name"));
 
+    [Fact]
+    public async Task Declared_form_with_the_user_picker_open()
+    {
+        // The lookup endpoint is mocked, as in ProductsTests.
+        await Page.RouteAsync(
+            new System.Text.RegularExpressions.Regex("/api/admin/users/lookup"),
+            route => route.FulfillAsync(new()
+            {
+                ContentType = "application/json",
+                Body = """[{"id":"0199c000-0000-7000-8000-000000000001","displayName":"Ada Owner","email":"ada@example.com"}]""",
+            }));
+        await SignInAsync();
+        await GoToAsync("/products/new");
+        await Page.GetByRole(AriaRole.Combobox, new() { Name = "Owner", Exact = true }).ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Listbox, new() { Name = "Matching users" })).ToBeVisibleAsync();
+        await RunAxeAsync();
+    }
+
+    [Fact]
+    public async Task Declared_movement_form()
+    {
+        await SignInAsync();
+        await OpenFromNavigationAsync("Products");
+        await Page.GetByRole(AriaRole.Table, new() { Name = "Products" }).GetByRole(AriaRole.Row).Nth(1).GetByRole(AriaRole.Link).First.ClickAsync();
+        await Page.GetByRole(AriaRole.Link, new() { Name = "New movement", Exact = true }).ClickAsync();
+        await Expect(Textbox("Note")).ToBeVisibleAsync();
+        await RunAxeAsync();
+    }
+
     private async Task AuditAnonymousAsync(string path, ILocator ready)
     {
         await GoToAsync(path);

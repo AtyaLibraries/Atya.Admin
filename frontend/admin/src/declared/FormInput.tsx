@@ -2,6 +2,7 @@ import { useId } from "react";
 import "../modules/settings/settings.css";
 import type { FormField } from "../manifest/pages";
 import type { Draft } from "./formValues";
+import { UserInput } from "./UserInput";
 import "./declared.css";
 
 interface FormInputProps {
@@ -54,6 +55,9 @@ export function FormInput({ field, draft, disabled, error, onChange }: FormInput
   const text = { ...common, required: field.required, value, onChange: (event: { target: { value: string } }) => onChange(event.target.value) };
   let control;
   switch (field.kind) {
+    case "user":
+      control = <UserInput {...common} required={field.required} permission={field.userPermission ?? null} value={value} onChange={onChange} />;
+      break;
     case "choice": {
       const options = field.options ?? [];
       control = (
@@ -61,9 +65,9 @@ export function FormInput({ field, draft, disabled, error, onChange }: FormInput
           {!field.required && <option value="">(none)</option>}
           {field.required && value === "" && <option value="">Select…</option>}
           {/* A stored value that is no longer an option stays selectable, so saving does not change it silently. */}
-          {(value === "" || options.includes(value) ? options : [value, ...options]).map((option) => (
-            <option key={option} value={option}>
-              {option}
+          {(value === "" || options.some((option) => option.value === value) ? options : [{ value, label: value }, ...options]).map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
             </option>
           ))}
         </select>

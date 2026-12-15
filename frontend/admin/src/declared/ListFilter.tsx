@@ -36,13 +36,13 @@ export function ListFilter({ filter, values, onChange }: { filter: PageFilter; v
     );
   }
 
-  const options = filter.kind === "boolean" ? [["true", "Yes"], ["false", "No"]] : (filter.options ?? []).map((option) => [option, option]);
+  const options = filter.kind === "boolean" ? [{ value: "true", label: "Yes" }, { value: "false", label: "No" }] : (filter.options ?? []);
   return (
     <select className="ar-input ar-filter__select" aria-label={filter.label} value={values[filter.key] ?? ""} onChange={(event) => onChange(filter.key, event.target.value)}>
       <option value="">{`${filter.label}: any`}</option>
-      {options.map(([value, text]) => (
+      {options.map(({ value, label }) => (
         <option key={value} value={value}>
-          {text}
+          {label}
         </option>
       ))}
     </select>

@@ -260,6 +260,7 @@ Startup fails with a coded error when the module set is wrong:
 | ADM0022 | A page uses an endpoint its module does not map with that HTTP method |
 | ADM0023 | The Data Protection certificate cannot be used (path and thumbprint both set, not found, wrong password, no private key) |
 | ADM0024 | `Admin:ForwardedHeaders:Enabled` without a trusted proxy, or a malformed proxy address or network |
+| ADM0025 | A navigation item uses an unknown icon name (see [Navigation icons](#navigation-icons)) |
 
 ## Declaring pages
 
@@ -268,11 +269,12 @@ A module can declare **list**, **detail** and **form** pages in `Contribute`. Th
 ```csharp
 contributions.Page(AdminPage.List<OrderRow>("orders.list", "/orders", "Orders", "orders.read")
     .From("/")                                          // GET /api/admin/orders, paged
-    .Column(o => o.Number, "Order")
+    .Column(o => o.Number, "Order", ValueFormat.Template("ORD-{number}"))
     .Column(o => o.Total, "Total", ValueFormat.Money("EUR"))
-    .Column(o => o.Status, "Status", ValueFormat.Badge(("open", Tone.Info), ("paid", Tone.Success)), sortable: false)
+    .Column(o => o.Status, "Status",
+        ValueFormat.Badge(("open", "Open", Tone.Info), ("paid", "Paid", Tone.Success)), sortable: false)
     .Search("Search orders")
-    .Filter(o => o.Status, "Status", ["open", "paid", "cancelled"])
+    .Filter(o => o.Status, "Status", [("open", "Open"), ("paid", "Paid"), ("cancelled", "Cancelled")])
     .DefaultSort(o => o.Number)
     .RowLink("/orders/{id}")
     .Create("New order", "/orders/new", "orders.write"));
@@ -281,15 +283,20 @@ contributions.Page(AdminPage.Detail<OrderDetails>("orders.detail", "/orders/{id}
     .From("/{id}")
     .Field(o => o.Customer, "Customer")
     .Action("Cancel order", HttpMethod.Post, "/{id}/cancel", "orders.write",
-        confirm: "Cancel this order?", dangerous: true)
+        confirm: "Cancel this order?", dangerous: true, visibleWhen: o => o.CanCancel)
+    .Link("Add note", "/orders/{id}/notes/new", "orders.write")          // opens another page
     .Edit("/orders/{id}/edit", "orders.write")
-    .Section("Lines", ListSection.Of<OrderLine>().From("/{id}/lines").Column(l => l.Product, "Product")));
+    .Section("Lines", ListSection.Of<OrderLine>()
+        .From("/{id}/lines")
+        .Column(l => l.Product, "Product")
+        .Create("New line", "/orders/{id}/lines/new", "orders.write")));
 
 contributions.Page(AdminPage.Form<OrderInput>("orders.edit", "/orders/{id}/edit", "Edit order", "orders.write")
     .Load("/{id}")
     .Submit(HttpMethod.Put, "/{id}")                    // or POST
     .Field(o => o.Customer, "Customer", maxLength: 200)
     .Field(o => o.Total, "Total", min: 0, currency: "EUR")
+    .Field(o => o.AssigneeId, "Assignee", input: FormInput.User(permission: "orders.write"))   // Guid or Guid?
     .AfterSave("/orders/{id}"));
 ```
 
@@ -299,8 +306,15 @@ The demo module `products` in `samples/Atya.Admin.DemoHost` shows all of it.
 - **Columns** are sortable by default; pass `sortable: false` when the endpoint cannot sort by one.
 - **Endpoints** are relative to the module's API group (`"/"`, `"/{id}"`). **Routes** are UI routes. The first segments `account`, `login`, `forgot-password`, `reset-password`, `accept-invite`, `confirm-email`, `users`, `roles`, `settings`, `audit`, `email`, `system`, `security-report` and the route `/` belong to the platform.
 - **Placeholders** `{name}` in a page route are route parameters. In endpoints they must be route parameters (a section may also use fields of the parent object). In row links, `Link` formats, the detail title, edit and after-action routes they resolve from route parameters, then from the fields of the row or object; in `AfterSave` also from the JSON response (so at startup only the syntax of an `AfterSave` route is checked). Values are URL-encoded and never treated as HTML.
-- **Formats:** `Text`, `Number(decimals)`, `Money("EUR")`, `Date`, `DateTime`, `YesNo`, `Badge((value, Tone)...)`, `Link(route)` and `User(labelExpr)` (a user id linked to the user page). Without a format the property type decides.
-- **Form inputs** follow the property type: `string` is text (`multiline: true` for a long box), integers and decimals are numbers (money with `currency:`), `DateOnly` is a date, `bool` is yes/no, anything with `options:` is a choice. A field is required by default when its property is a non-nullable value or reference type (by the nullable annotations, so `string` is and `string?` is not) and is never required by default for `bool`; an explicit `required:` always wins. `currency:` works on numeric properties only and takes three letters (ADM0021 otherwise).
+- **Formats:** `Text`, `Number(decimals)`, `Money("EUR")`, `Date`, `DateTime`, `YesNo`, `Badge((value, Tone)...)` or `Badge((value, label, Tone)...)`, `Link(route)`, `User(labelExpr)` (a user id linked to the user page) and `Template("HD-{number}")`. Without a format the property type decides.
+- **Labels:** filter and field `options:` take plain values (`["open", "paid"]`), value and label pairs (`[("open", "Open")]`), or `Choices.Of(...)` for a list you already have. With `Badge` pairs, the label is what users see in cells, detail fields, filters and forms; the value is what is sent and stored.
+- **Templates:** placeholders name route parameters or properties of the row or object and are checked at startup. The column still sorts by its own property.
+- **Line breaks:** detail fields of text keep them.
+- **Visibility:** `visibleWhen:` on `Action` and `Link` names a `bool` property of the object; the button shows only while it is `true` (the permission is still needed). Hiding a button protects nothing: the endpoint must check the rule itself.
+- **Links and section create:** `Link` adds a button that opens a UI route. A section's `Create` adds a "new" button whose route placeholders come from route parameters and the parent object.
+- **Form inputs** follow the property type: `string` is text (`multiline: true` for a long box), integers and decimals are numbers (money with `currency:`), `DateOnly` is a date, `bool` is yes/no, anything with `options:` is a choice, and a `Guid` with `input: FormInput.User()` is a user picker. A field is required by default when its property is a non-nullable value or reference type (by the nullable annotations, so `string` is and `string?` is not) and is never required by default for `bool`; an explicit `required:` always wins. `currency:` works on numeric properties only and takes three letters (ADM0021 otherwise).
+- **User picker:** it searches `GET /api/admin/users/lookup?search=&permission=&take=`, which returns `[{ id, displayName, email }]` of enabled users (`?id={guid}` returns the stored user, also a disabled one); `permission:` offers only users who hold that declared permission. The server must still validate the id it receives.
+- **Default values:** `defaultValue:` sets the starting value of a new form (one without `Load`; a form that loads its values ignores it). It must fit the property and, for a choice, be one of its options. User pickers take none.
 - **Manifest:** `GET /api/admin/manifest` lists every declared page under `pages`. An action that reloads has `after: { "kind": "reload" }` with no `route`, and a section's list has no `create`.
 
 ### Data contract
@@ -309,12 +323,17 @@ The demo module `products` in `samples/Atya.Admin.DemoHost` shows all of it.
 |---|---|---|
 | List | `GET endpoint?page=&pageSize=&search=&sort={key}&dir=asc\|desc&{filterKey}=`; a date range sends `{key}From` and `{key}To` as `yyyy-MM-dd`, yes/no sends `true`/`false` | `{ items, pageNumber, pageSize, totalCount, totalPages }` |
 | Detail | `GET endpoint` | one object; `404` shows "Not found" |
+| User picker | `GET users/lookup?search=&permission=&take=`; `GET users/lookup?id={guid}` to show the stored user | `[{ id, displayName, email }]` |
 | Form | optional `GET` to load; `POST`/`PUT` the fields as JSON (dates `yyyy-MM-dd`, empty optional fields `null`) | `2xx` opens `AfterSave`; `400` with `errors` marks the fields; `409`/`403` show an alert |
 | Action | the method, without a body | `2xx` reloads or follows `after`; errors show `detail` |
 
 ### Startup checks
 
-Mistakes stop the app at startup: **ADM0020** (page id not `{moduleId}.{name}` in lowercase kebab segments, or a duplicate id or route), **ADM0021** (invalid or reserved route, undeclared permission, empty title or label, a list without columns or a form without fields, a format that does not fit the property type, a choice without options, an unresolvable placeholder, `Money` without a three-letter currency) and **ADM0022** (a page calls an endpoint its own module does not map with that method; `{id}` matches `{id:guid}`).
+Mistakes stop the app at startup: **ADM0020** (page id not `{moduleId}.{name}` in lowercase kebab segments, or a duplicate id or route), **ADM0021** (invalid or reserved route, undeclared permission, empty title or label, a list without columns or a form without fields, a format that does not fit the property type, a choice without options or labels, an unresolvable placeholder, a default value that does not fit, a user input on a property that is not a `Guid`, `Money` without a three-letter currency) and **ADM0022** (a page calls an endpoint its own module does not map with that method; `{id}` matches `{id:guid}`).
+
+### Navigation icons
+
+`NavigationItem.Icon` takes one of these names: `blocks`, `chart-column`, `file-text`, `house`, `key-round`, `layout-dashboard`, `mail`, `package`, `scroll-text`, `server`, `settings`, `shield`, `shield-alert`, `shopping-cart`, `ticket`, `users`. Any other name stops the app at startup (ADM0025); leave `Icon` unset for the default.
 
 ## Permissions
 

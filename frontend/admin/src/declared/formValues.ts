@@ -4,10 +4,12 @@ import type { FormField } from "../manifest/pages";
 export type Draft = string | boolean;
 export type Drafts = Record<string, Draft>;
 
+/** The inputs' starting values: the loaded record's, or for a new form the field's default. */
 export function toDrafts(fields: readonly FormField[], record: object): Drafts {
   return Object.fromEntries(
     fields.map((field): [string, Draft] => {
-      const value = (record as Record<string, unknown>)[field.key];
+      // Only a new form (no record) carries defaults in the manifest.
+      const value = (record as Record<string, unknown>)[field.key] ?? field.defaultValue;
       if (field.kind === "boolean") {
         return [field.key, value === true];
       }

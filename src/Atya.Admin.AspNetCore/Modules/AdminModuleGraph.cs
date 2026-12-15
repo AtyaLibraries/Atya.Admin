@@ -103,6 +103,7 @@ internal static partial class AdminModuleGraph
         var seen = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (ModuleNavigationItem entry in items)
         {
+            ValidateIcon(entry);
             if (!seen.TryAdd(entry.Item.Id, entry.ModuleId))
             {
                 throw new AdminConfigurationException(

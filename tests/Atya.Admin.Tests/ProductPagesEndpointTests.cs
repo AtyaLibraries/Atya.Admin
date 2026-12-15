@@ -32,17 +32,18 @@ public sealed class ProductPagesEndpointTests(PostgresFixture postgres)
             "list": {
               "endpoint": "/products",
               "columns": [
-                { "key": "name", "label": "Name", "sortable": true, "format": { "kind": "text", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null } },
-                { "key": "sku", "label": "SKU", "sortable": true, "format": { "kind": "text", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null } },
-                { "key": "price", "label": "Price", "sortable": true, "format": { "kind": "money", "decimals": null, "currency": "EUR", "tones": null, "route": null, "labelKey": null } },
-                { "key": "stock", "label": "Stock", "sortable": true, "format": { "kind": "number", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null } },
-                { "key": "status", "label": "Status", "sortable": false, "format": { "kind": "badge", "decimals": null, "currency": null, "tones": { "draft": "info", "active": "success", "archived": "neutral" }, "route": null, "labelKey": null } },
-                { "key": "featured", "label": "Featured", "sortable": true, "format": { "kind": "yesNo", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null } },
-                { "key": "releasedOn", "label": "Released", "sortable": true, "format": { "kind": "date", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null } }
+                { "key": "name", "label": "Name", "sortable": true, "format": { "kind": "text", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } },
+                { "key": "sku", "label": "SKU", "sortable": true, "format": { "kind": "text", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } },
+                { "key": "number", "label": "Number", "sortable": true, "format": { "kind": "template", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": "P-{number}" } },
+                { "key": "price", "label": "Price", "sortable": true, "format": { "kind": "money", "decimals": null, "currency": "EUR", "tones": null, "route": null, "labelKey": null, "options": null, "template": null } },
+                { "key": "stock", "label": "Stock", "sortable": true, "format": { "kind": "number", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } },
+                { "key": "status", "label": "Status", "sortable": false, "format": { "kind": "badge", "decimals": null, "currency": null, "tones": { "draft": "info", "active": "success", "archived": "neutral" }, "route": null, "labelKey": null, "options": [{ "value": "draft", "label": "Draft" }, { "value": "active", "label": "Active" }, { "value": "archived", "label": "Archived" }], "template": null } },
+                { "key": "featured", "label": "Featured", "sortable": true, "format": { "kind": "yesNo", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } },
+                { "key": "releasedOn", "label": "Released", "sortable": true, "format": { "kind": "date", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } }
               ],
               "search": { "placeholder": "Search products" },
               "filters": [
-                { "key": "status", "label": "Status", "kind": "choice", "options": ["draft", "active", "archived"] },
+                { "key": "status", "label": "Status", "kind": "choice", "options": [{ "value": "draft", "label": "Draft" }, { "value": "active", "label": "Active" }, { "value": "archived", "label": "Archived" }] },
                 { "key": "featured", "label": "Featured", "kind": "boolean", "options": null },
                 { "key": "releasedOn", "label": "Released", "kind": "dateRange", "options": null }
               ],
@@ -59,30 +60,37 @@ public sealed class ProductPagesEndpointTests(PostgresFixture postgres)
             "detail": {
               "endpoint": "/products/{id}",
               "fields": [
-                { "key": "name", "label": "Name", "format": { "kind": "text", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null } },
-                { "key": "sku", "label": "SKU", "format": { "kind": "text", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null } },
-                { "key": "price", "label": "Price", "format": { "kind": "money", "decimals": null, "currency": "EUR", "tones": null, "route": null, "labelKey": null } },
-                { "key": "stock", "label": "Stock", "format": { "kind": "number", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null } },
-                { "key": "status", "label": "Status", "format": { "kind": "badge", "decimals": null, "currency": null, "tones": { "draft": "info", "active": "success", "archived": "neutral" }, "route": null, "labelKey": null } },
-                { "key": "featured", "label": "Featured", "format": { "kind": "yesNo", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null } },
-                { "key": "releasedOn", "label": "Released", "format": { "kind": "date", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null } },
-                { "key": "createdAt", "label": "Created", "format": { "kind": "dateTime", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null } }
+                { "key": "name", "label": "Name", "format": { "kind": "text", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } },
+                { "key": "sku", "label": "SKU", "format": { "kind": "text", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } },
+                { "key": "price", "label": "Price", "format": { "kind": "money", "decimals": null, "currency": "EUR", "tones": null, "route": null, "labelKey": null, "options": null, "template": null } },
+                { "key": "stock", "label": "Stock", "format": { "kind": "number", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } },
+                { "key": "status", "label": "Status", "format": { "kind": "badge", "decimals": null, "currency": null, "tones": { "draft": "info", "active": "success", "archived": "neutral" }, "route": null, "labelKey": null, "options": [{ "value": "draft", "label": "Draft" }, { "value": "active", "label": "Active" }, { "value": "archived", "label": "Archived" }], "template": null } },
+                { "key": "featured", "label": "Featured", "format": { "kind": "yesNo", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } },
+                { "key": "releasedOn", "label": "Released", "format": { "kind": "date", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } },
+                { "key": "createdAt", "label": "Created", "format": { "kind": "dateTime", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } },
+                { "key": "number", "label": "Number", "format": { "kind": "template", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": "P-{number}" } },
+                { "key": "ownerId", "label": "Owner", "format": { "kind": "user", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": "ownerName", "options": null, "template": null } },
+                { "key": "description", "label": "Description", "format": { "kind": "text", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } }
               ],
               "actions": [
                 { "label": "Archive", "method": "POST", "endpoint": "/products/{id}/archive", "permission": "products.write",
-                  "confirm": "Archive this product? It stays in the list with the status archived.", "dangerous": true, "after": { "kind": "reload" } }
+                  "confirm": "Archive this product? It stays in the list with the status archived.", "dangerous": true, "after": { "kind": "reload" }, "visibleWhen": "canArchive" }
               ],
               "edit": { "route": "/products/{id}/edit", "permission": "products.write" },
               "sections": [
                 { "title": "Stock movements", "list": {
                   "endpoint": "/products/{id}/movements",
                   "columns": [
-                    { "key": "at", "label": "When", "sortable": true, "format": { "kind": "dateTime", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null } },
-                    { "key": "change", "label": "Change", "sortable": true, "format": { "kind": "number", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null } },
-                    { "key": "note", "label": "Note", "sortable": true, "format": { "kind": "text", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null } }
+                    { "key": "at", "label": "When", "sortable": true, "format": { "kind": "dateTime", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } },
+                    { "key": "change", "label": "Change", "sortable": true, "format": { "kind": "number", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } },
+                    { "key": "note", "label": "Note", "sortable": true, "format": { "kind": "text", "decimals": null, "currency": null, "tones": null, "route": null, "labelKey": null, "options": null, "template": null } }
                   ],
-                  "search": null, "filters": [], "defaultSort": { "key": "at", "dir": "desc" }, "rowLink": null
+                  "search": null, "filters": [], "defaultSort": { "key": "at", "dir": "desc" }, "rowLink": null,
+                  "create": { "label": "New movement", "route": "/products/{id}/movements/new", "permission": "products.write" }
                 } }
+              ],
+              "links": [
+                { "label": "Restock", "route": "/products/{id}/movements/new", "permission": "products.write", "visibleWhen": "canArchive" }
               ]
             },
             "form": null
@@ -91,13 +99,22 @@ public sealed class ProductPagesEndpointTests(PostgresFixture postgres)
             "id": "products.create", "moduleId": "products", "route": "/products/new", "title": "New product",
             "permission": "products.write", "type": "form",
             "list": null, "detail": null,
-            "form": { "load": null, "submit": { "method": "POST", "endpoint": "/products" }, "fields": FIELDS, "afterSave": "/products/{id}" }
+            "form": { "load": null, "submit": { "method": "POST", "endpoint": "/products" }, "fields": NEW_FIELDS, "afterSave": "/products/{id}" }
           },
           {
             "id": "products.edit", "moduleId": "products", "route": "/products/{id}/edit", "title": "Edit product",
             "permission": "products.write", "type": "form",
             "list": null, "detail": null,
             "form": { "load": "/products/{id}", "submit": { "method": "PUT", "endpoint": "/products/{id}" }, "fields": FIELDS, "afterSave": "/products/{id}" }
+          },
+          {
+            "id": "products.restock", "moduleId": "products", "route": "/products/{id}/movements/new", "title": "New stock movement",
+            "permission": "products.write", "type": "form",
+            "list": null, "detail": null,
+            "form": { "load": null, "submit": { "method": "POST", "endpoint": "/products/{id}/movements" }, "afterSave": "/products/{id}", "fields": [
+              { "key": "change", "label": "Change", "kind": "number", "required": true, "maxLength": null, "min": null, "max": null, "options": null, "description": "Negative to take stock out.", "currency": null, "defaultValue": 1, "userPermission": null },
+              { "key": "note", "label": "Note", "kind": "text", "required": true, "maxLength": 200, "min": null, "max": null, "options": null, "description": null, "currency": null, "defaultValue": null, "userPermission": null }
+            ] }
           }
         ]
         """;
@@ -108,9 +125,11 @@ public sealed class ProductPagesEndpointTests(PostgresFixture postgres)
           { "key": "sku", "label": "SKU", "kind": "text", "required": true, "maxLength": 20, "min": null, "max": null, "options": null, "description": null, "currency": null },
           { "key": "price", "label": "Price", "kind": "money", "required": true, "maxLength": null, "min": 0, "max": null, "options": null, "description": null, "currency": "EUR" },
           { "key": "stock", "label": "Stock", "kind": "number", "required": true, "maxLength": null, "min": 0, "max": null, "options": null, "description": null, "currency": null },
-          { "key": "status", "label": "Status", "kind": "choice", "required": true, "maxLength": null, "min": null, "max": null, "options": ["draft", "active", "archived"], "description": null, "currency": null },
+          { "key": "status", "label": "Status", "kind": "choice", "required": true, "maxLength": null, "min": null, "max": null, "options": [{ "value": "draft", "label": "Draft" }, { "value": "active", "label": "Active" }, { "value": "archived", "label": "Archived" }], "description": null, "currency": null },
           { "key": "featured", "label": "Featured", "kind": "boolean", "required": false, "maxLength": null, "min": null, "max": null, "options": null, "description": null, "currency": null },
-          { "key": "releasedOn", "label": "Released", "kind": "date", "required": false, "maxLength": null, "min": null, "max": null, "options": null, "description": "Leave empty while the product is not released.", "currency": null }
+          { "key": "releasedOn", "label": "Released", "kind": "date", "required": false, "maxLength": null, "min": null, "max": null, "options": null, "description": "Leave empty while the product is not released.", "currency": null },
+          { "key": "ownerId", "label": "Owner", "kind": "user", "required": false, "maxLength": null, "min": null, "max": null, "options": null, "description": null, "currency": null, "userPermission": "products.read" },
+          { "key": "description", "label": "Description", "kind": "textarea", "required": false, "maxLength": 1000, "min": null, "max": null, "options": null, "description": null, "currency": null }
         ]
         """;
 
@@ -122,10 +141,26 @@ public sealed class ProductPagesEndpointTests(PostgresFixture postgres)
 
         JsonNode manifest = (await client.GetFromJsonAsync<JsonNode>(Url("/api/admin/manifest"), Ct))!;
 
-        JsonNode expected = JsonNode.Parse(ExpectedPages.Replace("FIELDS", ExpectedFields, StringComparison.Ordinal))!;
+        JsonNode expected = Expected();
         JsonNode actual = manifest["pages"]!;
         JsonNode.DeepEquals(actual, expected).Should().BeTrue($"the pages should be {expected.ToJsonString()} but were {actual.ToJsonString()}");
         manifest["navigation"]!.AsArray().Select(n => (string?)n!["id"]).Should().Contain("products.list");
+    }
+
+    /// <summary>The pages with the two forms' shared fields filled in: only the new form carries default values.</summary>
+    private static JsonNode Expected()
+    {
+        var edit = JsonNode.Parse(ExpectedFields)!.AsArray();
+        var create = JsonNode.Parse(ExpectedFields)!.AsArray();
+        foreach ((JsonNode? field, bool isNew) in edit.Select(f => (f, false)).Concat(create.Select(f => (f, true))))
+        {
+            field!["defaultValue"] = isNew && (string?)field["key"] == "status" ? "draft" : null;
+            field["userPermission"] = (string?)field["key"] == "ownerId" ? DemoProductsModule.ReadPermission : null;
+        }
+
+        return JsonNode.Parse(ExpectedPages
+            .Replace("NEW_FIELDS", create.ToJsonString(), StringComparison.Ordinal)
+            .Replace("FIELDS", edit.ToJsonString(), StringComparison.Ordinal))!;
     }
 
     [Fact]
@@ -137,7 +172,7 @@ public sealed class ProductPagesEndpointTests(PostgresFixture postgres)
 
         JsonNode manifest = (await client.GetFromJsonAsync<JsonNode>(Url("/api/admin/manifest"), Ct))!;
 
-        manifest["pages"]!.AsArray().Should().HaveCount(4);
+        manifest["pages"]!.AsArray().Should().HaveCount(5);
         manifest["navigation"]!.AsArray().Select(n => (string?)n!["id"]).Should().NotContain("products.list");
     }
 
@@ -232,6 +267,35 @@ public sealed class ProductPagesEndpointTests(PostgresFixture postgres)
             .Should().BeEquivalentTo("products.create", "products.update", "products.archive");
         log.Items.Where(e => e.TargetId == product.Id.ToString()).Should().OnlyContain(e => e.TargetLabel == "Test Lamp");
         log.Items.Should().Contain(e => e.Action == "products.archive" && e.StatusCode == 409);
+    }
+
+    [Fact]
+    public async Task Stock_movements_change_the_stock_and_the_owner_is_named()
+    {
+        await using DemoHostFactory factory = await CreateHostAsync();
+        using HttpClient client = await SignInAsync(factory, AdminEmail);
+        Product product = (await ListAsync(client, "?search=lamp")).Items[0];
+        Uri movements = Url($"/api/admin/products/{product.Id}/movements");
+
+        HttpResponseMessage invalid = await client.PostAsJsonAsync(movements, new MovementInput(0, " "), Ct);
+        (await ErrorKeysAsync(invalid)).Should().BeEquivalentTo("change", "note");
+        (await ErrorKeysAsync(await client.PostAsJsonAsync(movements, new MovementInput(int.MinValue, "Gone"), Ct))).Should().BeEquivalentTo("change");
+
+        HttpResponseMessage moved = await client.PostAsJsonAsync(movements, new MovementInput(5, "Delivery"), Ct);
+        moved.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await moved.Content.ReadFromJsonAsync<Product>(Json, Ct))!.Stock.Should().Be(product.Stock + 5);
+
+        Guid owner;
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            owner = (await scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>().FindByEmailAsync(AdminEmail))!.Id;
+        }
+
+        var input = new ProductInput(product.Name, product.Sku, product.Price, product.Stock, product.Status, product.Featured, product.ReleasedOn, "One\nTwo", owner);
+        (await client.PutAsJsonAsync(Url($"/api/admin/products/{product.Id}"), input, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        Product read = (await client.GetFromJsonAsync<Product>(Url($"/api/admin/products/{product.Id}"), Json, Ct))!;
+        read.Description.Should().Be("One\nTwo");
+        read.OwnerName.Should().NotBeNullOrEmpty();
     }
 
     [Fact]
