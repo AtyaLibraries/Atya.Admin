@@ -45,6 +45,70 @@ public sealed class AfterAction
     }
 }
 
+/// <summary>A value of a choice or badge and the text shown for it. The value is what is sent and stored.</summary>
+/// <param name="Value">The value in the API.</param>
+/// <param name="Label">The text the user sees.</param>
+public sealed record Choice(string Value, string Label)
+{
+    /// <summary>A value shown as it is.</summary>
+    /// <param name="value">The value, also used as the label.</param>
+    public static implicit operator Choice(string value) => FromString(value);
+
+    /// <summary>A value with its own label.</summary>
+    /// <param name="pair">The value and the label.</param>
+    public static implicit operator Choice((string Value, string Label) pair) => FromValueTuple(pair);
+
+    /// <summary>A value shown as it is.</summary>
+    /// <param name="value">The value, also used as the label.</param>
+    /// <returns>The choice.</returns>
+    public static Choice FromString(string value) => new(value, value);
+
+    /// <summary>A value with its own label.</summary>
+    /// <param name="pair">The value and the label.</param>
+    /// <returns>The choice.</returns>
+    public static Choice FromValueTuple((string Value, string Label) pair) => new(pair.Value, pair.Label);
+}
+
+/// <summary>
+/// Creates the options of a choice filter or field. A literal list also works:
+/// <c>["open", "closed"]</c> or <c>[("open", "Open"), ("closed", "Closed")]</c>.
+/// </summary>
+public static class Choices
+{
+    /// <summary>Values with their labels.</summary>
+    /// <param name="choices">Value and label pairs.</param>
+    /// <returns>The options.</returns>
+    public static IReadOnlyList<Choice> Of(params (string Value, string Label)[] choices)
+    {
+        ArgumentNullException.ThrowIfNull(choices);
+        return [.. choices.Select(Choice.FromValueTuple)];
+    }
+
+    /// <summary>Values shown as they are.</summary>
+    /// <param name="values">The values, for example a list the module already has.</param>
+    /// <returns>The options.</returns>
+    public static IReadOnlyList<Choice> Of(IEnumerable<string> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return [.. values.Select(Choice.FromString)];
+    }
+}
+
+/// <summary>A special input of a form field, for <see cref="FormPageBuilder{TInput}.Field"/>.</summary>
+public sealed class FormInput
+{
+    private FormInput(string? permission) => Permission = permission;
+
+    internal string? Permission { get; }
+
+    /// <summary>
+    /// A user picker for a <see cref="Guid"/> user id: the user types and picks from <c>GET users/lookup</c> (enabled users only).
+    /// </summary>
+    /// <param name="permission">Only offer users who hold this declared permission; <see langword="null"/> for every enabled user.</param>
+    /// <returns>The input.</returns>
+    public static FormInput User(string? permission = null) => new(permission);
+}
+
 /// <summary>How a value is shown on a declared page. Every value is shown as text, never as HTML.</summary>
 public sealed class ValueFormat
 {
@@ -56,7 +120,9 @@ public sealed class ValueFormat
 
     internal string? Currency { get; private init; }
 
-    internal IReadOnlyList<(string Value, Tone Tone)>? Tones { get; private init; }
+    internal IReadOnlyList<(string Value, string Label, Tone Tone)>? Badges { get; private init; }
+
+    internal string? TextTemplate { get; private init; }
 
     internal string? Route { get; private init; }
 
@@ -88,14 +154,31 @@ public sealed class ValueFormat
     /// <returns>The format.</returns>
     public static ValueFormat YesNo() => new("yesNo");
 
-    /// <summary>A coloured badge; values without a tone are shown neutral.</summary>
+    /// <summary>A coloured badge showing the value as it is; values that are not listed are shown neutral.</summary>
     /// <param name="tones">The colour of each value.</param>
     /// <returns>The format.</returns>
     public static ValueFormat Badge(params (string Value, Tone Tone)[] tones)
     {
         ArgumentNullException.ThrowIfNull(tones);
-        return new("badge") { Tones = [.. tones] };
+        return new("badge") { Badges = [.. tones.Select(t => (t.Value, t.Value, t.Tone))] };
     }
+
+    /// <summary>A coloured badge showing a label for each value; values that are not listed are shown neutral, as they are.</summary>
+    /// <param name="badges">The value, label and colour of each badge.</param>
+    /// <returns>The format.</returns>
+    public static ValueFormat Badge(params (string Value, string Label, Tone Tone)[] badges)
+    {
+        ArgumentNullException.ThrowIfNull(badges);
+        return new("badge") { Badges = [.. badges] };
+    }
+
+    /// <summary>
+    /// Text built from properties of the row or object, for example <c>HD-{number}</c>.
+    /// Placeholders name route parameters or JSON properties and are checked at startup; sorting uses the column's own property.
+    /// </summary>
+    /// <param name="template">The text with <c>{name}</c> placeholders.</param>
+    /// <returns>The format.</returns>
+    public static ValueFormat Template(string template) => new("template") { TextTemplate = template };
 
     /// <summary>The value as the text of a link to another admin page.</summary>
     /// <param name="routeTemplate">UI route template, for example <c>/orders/{id}</c>.</param>
@@ -121,16 +204,19 @@ public sealed class ValueFormat
     internal AdminPageFormat ToManifest()
     {
         Dictionary<string, string>? tones = null;
-        if (Tones is not null)
+        List<AdminPageOption>? options = null;
+        if (Badges is not null)
         {
             tones = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach ((string value, Tone tone) in Tones)
+            options = [];
+            foreach ((string value, string label, Tone tone) in Badges)
             {
                 tones[value ?? string.Empty] = JsonNamingPolicy.CamelCase.ConvertName(tone.ToString());
+                options.Add(new AdminPageOption(value ?? string.Empty, label ?? string.Empty));
             }
         }
 
-        return new AdminPageFormat(Kind, Decimals, Currency, tones, Route, LabelKey);
+        return new AdminPageFormat(Kind, Decimals, Currency, tones, Route, LabelKey, options, TextTemplate);
     }
 }
 

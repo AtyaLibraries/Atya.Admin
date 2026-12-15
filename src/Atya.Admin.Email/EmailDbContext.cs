@@ -1,7 +1,6 @@
 using Atya.Admin;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Atya.Admin.Email;
 
@@ -191,29 +190,5 @@ internal sealed class EmailDbContextDesignFactory : IDesignTimeDbContextFactory<
         var builder = new DbContextOptionsBuilder<EmailDbContext>();
         AdminDatabase.ConfigureDesignTime(builder, EmailDbContext.Schema);
         return new EmailDbContext(builder.Options);
-    }
-}
-
-/// <summary>Applies the email migrations at startup (see <see cref="IAdminModuleDatabase"/>) and then fails the rows a stopped server left behind.</summary>
-internal sealed class EmailModuleDatabase(IServiceScopeFactory scopeFactory, EmailRecovery recovery) : IAdminModuleDatabase
-{
-    public string Schema => EmailDbContext.Schema;
-
-    public async Task MigrateAsync(CancellationToken cancellationToken)
-    {
-        await using (AsyncServiceScope scope = scopeFactory.CreateAsyncScope())
-        {
-            EmailDbContext db = scope.ServiceProvider.GetRequiredService<EmailDbContext>();
-            await db.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        await recovery.RecoverAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task<bool> HasPendingMigrationsAsync(CancellationToken cancellationToken)
-    {
-        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
-        EmailDbContext db = scope.ServiceProvider.GetRequiredService<EmailDbContext>();
-        return (await db.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any();
     }
 }

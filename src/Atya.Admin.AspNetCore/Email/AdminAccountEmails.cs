@@ -125,6 +125,7 @@ internal sealed partial class AdminAccountEmails(
     IAdminEmailSender sender,
     IAdminSettings settings,
     IHttpContextAccessor httpContext,
+    IAdminLinks links,
     IOptions<AdminOptions> options,
     TimeProvider time,
     AdminVerificationThrottle throttle,
@@ -247,14 +248,8 @@ internal sealed partial class AdminAccountEmails(
         }
     }
 
-    private string Link(string page, AdminUser user, string token)
-    {
-        HttpContext? context = httpContext.HttpContext;
-        string baseUrl = AdminLinks.BaseUrl(options.Value, context);
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{baseUrl}{AdminEndpointRouteBuilderExtensions.UiPath}/{page}?user={Uri.EscapeDataString(user.Id.ToString())}&token={Uri.EscapeDataString(token)}");
-    }
+    private string Link(string page, AdminUser user, string token) =>
+        links.Page($"/{page}?user={Uri.EscapeDataString(user.Id.ToString())}&token={Uri.EscapeDataString(token)}");
 
     private string Now() => Format(time.GetUtcNow());
 
@@ -285,36 +280,4 @@ internal sealed partial class AdminAccountEmails(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The '{Template}' email could not be queued ({ErrorType}). The request was not affected.")]
     private static partial void LogNotQueued(ILogger logger, string template, string errorType);
-}
-
-/// <summary>Builds the absolute links in emails.</summary>
-internal static class AdminLinks
-{
-    /// <summary>The base URL without a trailing slash: <c>Admin:PublicBaseUrl</c>, else the scheme and host of the current request.</summary>
-    public static string BaseUrl(AdminOptions options, HttpContext? context)
-    {
-        if (TryNormalize(options.PublicBaseUrl, out string? configured))
-        {
-            return configured;
-        }
-
-        HttpRequest request = context?.Request
-            ?? throw new InvalidOperationException("Set 'Admin:PublicBaseUrl' to send emails outside a request.");
-        return $"{request.Scheme}://{request.Host}";
-    }
-
-    /// <summary>True when <paramref name="value"/> is an absolute http or https URL; <paramref name="normalized"/> is its origin and path without a trailing slash.</summary>
-    public static bool TryNormalize(string? value, out string normalized)
-    {
-        normalized = string.Empty;
-        if (string.IsNullOrWhiteSpace(value)
-            || !Uri.TryCreate(value.Trim(), UriKind.Absolute, out Uri? uri)
-            || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
-        {
-            return false;
-        }
-
-        normalized = uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
-        return true;
-    }
 }

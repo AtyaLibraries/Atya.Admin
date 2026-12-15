@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Atya.Admin.Audit;
 
@@ -89,25 +88,5 @@ internal sealed class AuditDbContextDesignFactory : IDesignTimeDbContextFactory<
         var builder = new DbContextOptionsBuilder<AuditDbContext>();
         AdminDatabase.ConfigureDesignTime(builder, AuditDbContext.Schema);
         return new AuditDbContext(builder.Options);
-    }
-}
-
-/// <summary>Applies the audit migrations at startup (see <see cref="IAdminModuleDatabase"/>).</summary>
-internal sealed class AuditModuleDatabase(IServiceScopeFactory scopeFactory) : IAdminModuleDatabase
-{
-    public string Schema => AuditDbContext.Schema;
-
-    public async Task MigrateAsync(CancellationToken cancellationToken)
-    {
-        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
-        AuditDbContext db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
-        await db.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task<bool> HasPendingMigrationsAsync(CancellationToken cancellationToken)
-    {
-        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
-        AuditDbContext db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
-        return (await db.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any();
     }
 }

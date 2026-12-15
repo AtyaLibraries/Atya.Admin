@@ -94,6 +94,9 @@ internal static partial class AdminModuleGraph
             .Concat(page.Detail?.Actions.Select(a => a.Permission) ?? [])
             .Concat(page.List?.Create is { } create ? [create.Permission] : [])
             .Concat(page.Detail?.Edit is { } edit ? [edit.Permission] : [])
+            .Concat(page.Detail?.Links.Select(l => l.Permission) ?? [])
+            .Concat(page.Detail?.Sections.Select(s => s.List.Create).OfType<AdminPageCreate>().Select(c => c.Permission) ?? [])
+            .Concat(page.Form?.Fields.Select(f => f.UserPermission).OfType<string>() ?? [])
             .FirstOrDefault(name => name is null || !permissionNames.Contains(name));
         if (permission is not null)
         {
@@ -115,7 +118,7 @@ internal static partial class AdminModuleGraph
 
         return EndpointProblem(list.Endpoint, routeNames)
             ?? LinkProblem(list.RowLink, rowNames, "the row link")
-            ?? ColumnLinkProblem(list.Columns, rowNames)
+            ?? ColumnProblem(list.Columns, rowNames)
             ?? LinkProblem(list.Create?.Route, routeNames, "the create route");
     }
 
@@ -126,9 +129,10 @@ internal static partial class AdminModuleGraph
 
         string? problem = TemplateProblem(page.Title, objectNames, "the title")
             ?? EndpointProblem(detail.Endpoint, routeNames)
-            ?? detail.Fields.Select(f => f.Format.Route is null ? null : LinkProblem(f.Format.Route, objectNames, $"the link of field '{f.Key}'")).FirstOrDefault(p => p is not null)
+            ?? detail.Fields.Select(f => FormatProblem(f.Format, objectNames, $"field '{f.Key}'")).FirstOrDefault(p => p is not null)
             ?? detail.Actions.Select(a => EndpointProblem(a.Endpoint, routeNames) ?? LinkProblem(a.After.Route, objectNames, $"the route after '{a.Label}'")).FirstOrDefault(p => p is not null)
-            ?? LinkProblem(detail.Edit?.Route, objectNames, "the edit route");
+            ?? LinkProblem(detail.Edit?.Route, objectNames, "the edit route")
+            ?? detail.Links.Select(l => LinkProblem(l.Route, objectNames, $"the route of the link '{l.Label}'")).FirstOrDefault(p => p is not null);
         if (problem is not null)
         {
             return problem;
@@ -140,7 +144,8 @@ internal static partial class AdminModuleGraph
             HashSet<string> rowNames = Union(objectNames, page.SectionFields[i]);
             problem = EndpointProblem(list.Endpoint, objectNames)
                 ?? LinkProblem(list.RowLink, rowNames, "a section's row link")
-                ?? ColumnLinkProblem(list.Columns, rowNames);
+                ?? ColumnProblem(list.Columns, rowNames)
+                ?? LinkProblem(list.Create?.Route, objectNames, "a section's create route");
             if (problem is not null)
             {
                 return problem;
@@ -163,8 +168,13 @@ internal static partial class AdminModuleGraph
         return LinkProblem(form.AfterSave, names: null, "the route after saving");
     }
 
-    private static string? ColumnLinkProblem(IReadOnlyList<AdminPageColumn> columns, HashSet<string> names) =>
-        columns.Select(c => c.Format.Route is null ? null : LinkProblem(c.Format.Route, names, $"the link of column '{c.Key}'")).FirstOrDefault(p => p is not null);
+    private static string? ColumnProblem(IReadOnlyList<AdminPageColumn> columns, HashSet<string> names) =>
+        columns.Select(c => FormatProblem(c.Format, names, $"column '{c.Key}'")).FirstOrDefault(p => p is not null);
+
+    /// <summary>The placeholders of a link or template format.</summary>
+    private static string? FormatProblem(AdminPageFormat format, HashSet<string> names, string where) =>
+        LinkProblem(format.Route, names, $"the link of {where}")
+        ?? (format.Template is null ? null : TemplateProblem(format.Template, names, $"the template of {where}"));
 
     private static string? EndpointProblem(string endpoint, HashSet<string> names) =>
         endpoint.Contains('?', StringComparison.Ordinal) || endpoint.Contains('#', StringComparison.Ordinal)

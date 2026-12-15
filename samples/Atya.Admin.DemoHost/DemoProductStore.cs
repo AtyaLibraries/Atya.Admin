@@ -1,6 +1,6 @@
 namespace Atya.Admin.DemoHost;
 
-/// <summary>A product of the demo module.</summary>
+/// <summary>A product of the demo module. <c>OwnerId</c> is an admin user.</summary>
 public sealed record Product(
     Guid Id,
     string Name,
@@ -10,13 +10,35 @@ public sealed record Product(
     string Status,
     bool Featured,
     DateOnly? ReleasedOn,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    int Number = 0,
+    string? Description = null,
+    Guid? OwnerId = null)
+{
+    /// <summary>The owner's name; filled in when one product is read.</summary>
+    public string? OwnerName { get; init; }
+
+    /// <summary>Whether the product can still be archived or restocked: the detail page hides those buttons otherwise.</summary>
+    public bool CanArchive => Status != "archived";
+}
 
 /// <summary>A change of a product's stock.</summary>
 public sealed record StockMovement(Guid Id, DateTimeOffset At, int Change, string Note);
 
+/// <summary>The body of adding a stock movement.</summary>
+public sealed record MovementInput(int? Change, string? Note);
+
 /// <summary>The body of creating or editing a product. Everything is nullable so that a missing value is reported per field.</summary>
-public sealed record ProductInput(string? Name, string? Sku, decimal? Price, int? Stock, string? Status, bool Featured, DateOnly? ReleasedOn);
+public sealed record ProductInput(
+    string? Name,
+    string? Sku,
+    decimal? Price,
+    int? Stock,
+    string? Status,
+    bool Featured,
+    DateOnly? ReleasedOn,
+    string? Description = null,
+    Guid? OwnerId = null);
 
 /// <summary>
 /// The demo's products, kept in memory (they are reset on restart). Registered as a singleton; every member is thread-safe.
@@ -60,7 +82,9 @@ public sealed class DemoProductStore
                 i % 10 == 9 ? "archived" : i % 4 == 3 ? "draft" : "active",
                 i % 5 == 0,
                 i % 4 == 3 ? null : DateOnly.FromDateTime(created.UtcDateTime).AddDays(14),
-                created));
+                created,
+                Number: i + 1,
+                Description: $"{Names[i]}, part of the demo catalogue.\nDelivered in recycled packaging."));
             movements.Add(id,
             [
                 new StockMovement(Guid.CreateVersion7(), created, stock + 3, "Initial delivery"),
@@ -108,7 +132,8 @@ public sealed class DemoProductStore
             }
 
             var id = Guid.CreateVersion7();
-            Product product = Apply(new Product(id, string.Empty, string.Empty, 0, 0, "draft", false, null, time.GetUtcNow()), input);
+            int number = products.Values.Max(p => p.Number) + 1;
+            Product product = Apply(new Product(id, string.Empty, string.Empty, 0, 0, "draft", false, null, time.GetUtcNow(), number), input);
             products.Add(id, product);
             movements.Add(id, product.Stock == 0 ? [] : [new StockMovement(Guid.CreateVersion7(), product.CreatedAt, product.Stock, "Initial stock")]);
             return product;
@@ -162,6 +187,28 @@ public sealed class DemoProductStore
         }
     }
 
+    /// <summary>Adds a stock movement. <c>Old</c> is <see langword="null"/> when there is no such product, <c>New</c> when the stock would drop below zero.</summary>
+    public (Product? Old, Product? New) Move(Guid id, int change, string note)
+    {
+        lock (gate)
+        {
+            if (!products.TryGetValue(id, out Product? old))
+            {
+                return (null, null);
+            }
+
+            if ((long)old.Stock + change is < 0 or > int.MaxValue)
+            {
+                return (old, null);
+            }
+
+            Product product = old with { Stock = old.Stock + change };
+            products[id] = product;
+            movements[id].Add(new StockMovement(Guid.CreateVersion7(), time.GetUtcNow(), change, note));
+            return (old, product);
+        }
+    }
+
     private static Product Apply(Product product, ProductInput input) => product with
     {
         Name = input.Name!.Trim(),
@@ -171,6 +218,8 @@ public sealed class DemoProductStore
         Status = input.Status!,
         Featured = input.Featured,
         ReleasedOn = input.ReleasedOn,
+        Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.ReplaceLineEndings("\n").Trim(),
+        OwnerId = input.OwnerId,
     };
 
     private bool SkuTaken(string sku, Guid? except) =>

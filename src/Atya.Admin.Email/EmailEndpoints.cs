@@ -80,8 +80,8 @@ internal static class EmailEndpoints
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            string pattern = "%" + search.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
-            query = query.Where(row => EF.Functions.ILike(row.ToAddress, pattern, "\\"));
+            string pattern = AdminSearch.ContainsPattern(search);
+            query = query.Where(row => EF.Functions.ILike(row.ToAddress, pattern, AdminSearch.EscapeCharacter));
         }
 
         int total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
@@ -93,13 +93,11 @@ internal static class EmailEndpoints
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        int totalPages = (int)Math.Ceiling(total / (double)pageSize);
-        return Results.Ok(new EmailDeliveryPageResponse(
+        return Results.Ok(AdminPagedResult.Create(
             rows.Select(row => new EmailDeliveryResponse(row.Id, row.Template, row.ToAddress, row.Status, row.Attempts, row.LastError, row.CreatedAt, row.SentAt)).ToList(),
             page,
             pageSize,
-            total,
-            totalPages));
+            total));
     }
 
     internal static async Task<IResult> TestAsync(

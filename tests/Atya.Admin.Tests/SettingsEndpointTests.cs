@@ -507,19 +507,19 @@ public sealed class SettingsEndpointTests(PostgresFixture postgres)
             await CreateUserAsync(factory, $"user{i}@example.test");
         }
 
-        UserPageResponse before = (await admin.GetFromJsonAsync<UserPageResponse>(new Uri("/api/admin/users", UriKind.Relative), Ct))!;
+        AdminPagedResult<UserResponse> before = (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(new Uri("/api/admin/users", UriKind.Relative), Ct))!;
         before.PageSize.Should().Be(20);
         before.TotalCount.Should().Be(7);
 
         (await PutAsync(admin, PageSizeKey, 5, 0)).StatusCode.Should().Be(HttpStatusCode.OK);
 
-        UserPageResponse after = (await admin.GetFromJsonAsync<UserPageResponse>(new Uri("/api/admin/users", UriKind.Relative), Ct))!;
+        AdminPagedResult<UserResponse> after = (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(new Uri("/api/admin/users", UriKind.Relative), Ct))!;
         after.PageSize.Should().Be(5);
         after.Items.Should().HaveCount(5);
         after.TotalPages.Should().Be(2);
 
         // An explicit page size still wins.
-        UserPageResponse explicitSize = (await admin.GetFromJsonAsync<UserPageResponse>(new Uri("/api/admin/users?pageSize=3", UriKind.Relative), Ct))!;
+        AdminPagedResult<UserResponse> explicitSize = (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(new Uri("/api/admin/users?pageSize=3", UriKind.Relative), Ct))!;
         explicitSize.PageSize.Should().Be(3);
 
         // Every module reads the new value at once: the cache is dropped on write.
@@ -529,7 +529,7 @@ public sealed class SettingsEndpointTests(PostgresFixture postgres)
 
         (await admin.PostAsJsonAsync(Url($"/{PageSizeKey}/reset"), new { version = 1 }, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
         (await settings.GetAsync<long>(PageSizeKey, Ct)).Should().Be(20);
-        (await admin.GetFromJsonAsync<UserPageResponse>(new Uri("/api/admin/users", UriKind.Relative), Ct))!.PageSize.Should().Be(20);
+        (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(new Uri("/api/admin/users", UriKind.Relative), Ct))!.PageSize.Should().Be(20);
 
         Func<Task> unknown = async () => await settings.GetAsync<long>("users.nope.x", Ct);
         await unknown.Should().ThrowAsync<KeyNotFoundException>();

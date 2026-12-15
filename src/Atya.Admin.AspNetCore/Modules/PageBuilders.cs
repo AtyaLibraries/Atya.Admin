@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
 
@@ -126,9 +127,9 @@ public sealed class ListPageBuilder<TRow> : IAdminPageBuilder
     /// <typeparam name="TValue">The property type.</typeparam>
     /// <param name="property">The property.</param>
     /// <param name="label">Label.</param>
-    /// <param name="options">The values of a choice filter.</param>
+    /// <param name="options">The values of a choice filter, with labels if wanted (see <see cref="Choices"/>).</param>
     /// <returns>The same builder.</returns>
-    public ListPageBuilder<TRow> Filter<TValue>(Expression<Func<TRow, TValue>> property, string label, IReadOnlyList<string>? options = null)
+    public ListPageBuilder<TRow> Filter<TValue>(Expression<Func<TRow, TValue>> property, string label, IReadOnlyList<Choice>? options = null)
     {
         list.Filter(property, label, options);
         return this;
@@ -198,6 +199,7 @@ public sealed class ListPageBuilder<TRow> : IAdminPageBuilder
 public sealed class ListSectionBuilder<TRow> : IListSectionBuilder
 {
     private readonly ListParts<TRow> list = new();
+    private AdminPageCreate? create;
 
     internal ListSectionBuilder()
     {
@@ -227,7 +229,7 @@ public sealed class ListSectionBuilder<TRow> : IListSectionBuilder
     }
 
     /// <inheritdoc cref="ListPageBuilder{TRow}.Filter" />
-    public ListSectionBuilder<TRow> Filter<TValue>(Expression<Func<TRow, TValue>> property, string label, IReadOnlyList<string>? options = null)
+    public ListSectionBuilder<TRow> Filter<TValue>(Expression<Func<TRow, TValue>> property, string label, IReadOnlyList<Choice>? options = null)
     {
         list.Filter(property, label, options);
         return this;
@@ -247,13 +249,29 @@ public sealed class ListSectionBuilder<TRow> : IListSectionBuilder
         return this;
     }
 
+    /// <summary>Adds a "new" button to the section.</summary>
+    /// <param name="label">Button text.</param>
+    /// <param name="route">UI route template of the create form; placeholders come from route parameters and the parent object.</param>
+    /// <param name="permission">Permission needed to see it.</param>
+    /// <returns>The same builder.</returns>
+    public ListSectionBuilder<TRow> Create(string label, string route, string permission)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            list.Problems.Add("a section's create button has no label.");
+        }
+
+        create = new AdminPageCreate(label ?? string.Empty, route ?? string.Empty, permission ?? string.Empty);
+        return this;
+    }
+
     SectionParts IListSectionBuilder.BuildSection()
     {
         List<string> problems = [.. list.Problems];
         list.CheckComplete(problems, "a section");
 
         return new SectionParts(
-            new AdminPageSectionList(list.Endpoint ?? string.Empty, [.. list.Columns], list.Search, [.. list.Filters], list.Sort, list.RowLink),
+            new AdminPageSectionList(list.Endpoint ?? string.Empty, [.. list.Columns], list.Search, [.. list.Filters], list.Sort, list.RowLink, create),
             PageProperties.NamesOf(typeof(TRow)),
             problems);
     }
@@ -271,6 +289,7 @@ public sealed class DetailPageBuilder<T> : IAdminPageBuilder
     private readonly List<AdminPageDetailField> fields = [];
     private readonly List<AdminPageAction> actions = [];
     private readonly List<(string Title, IListSectionBuilder List)> sections = [];
+    private readonly List<AdminPageLink> links = [];
     private string? endpoint;
     private AdminPageEdit? edit;
 
@@ -313,6 +332,7 @@ public sealed class DetailPageBuilder<T> : IAdminPageBuilder
     /// <param name="confirm">A question asked first.</param>
     /// <param name="dangerous">Shows it in the dangerous style.</param>
     /// <param name="after">What happens on success (default: reload).</param>
+    /// <param name="visibleWhen">A <see cref="bool"/> property of the object; the button is shown only when it is <see langword="true"/>.</param>
     /// <returns>The same builder.</returns>
     public DetailPageBuilder<T> Action(
         string label,
@@ -321,7 +341,8 @@ public sealed class DetailPageBuilder<T> : IAdminPageBuilder
         string permission,
         string? confirm = null,
         bool dangerous = false,
-        AfterAction? after = null)
+        AfterAction? after = null,
+        Expression<Func<T, bool>>? visibleWhen = null)
     {
         ArgumentNullException.ThrowIfNull(method);
         if (string.IsNullOrWhiteSpace(label))
@@ -337,9 +358,30 @@ public sealed class DetailPageBuilder<T> : IAdminPageBuilder
             permission ?? string.Empty,
             confirm,
             dangerous,
-            new AdminPageAfter(next.Route is null ? "reload" : "route", next.Route)));
+            new AdminPageAfter(next.Route is null ? "reload" : "route", next.Route),
+            VisibleKey(visibleWhen)));
         return this;
     }
+
+    /// <summary>Adds a button that opens another UI page.</summary>
+    /// <param name="label">Button text.</param>
+    /// <param name="routeTemplate">UI route template, for example <c>/tickets/{id}/comments/new</c>.</param>
+    /// <param name="permission">Permission needed to see it.</param>
+    /// <param name="visibleWhen">A <see cref="bool"/> property of the object; the button is shown only when it is <see langword="true"/>.</param>
+    /// <returns>The same builder.</returns>
+    public DetailPageBuilder<T> Link(string label, string routeTemplate, string permission, Expression<Func<T, bool>>? visibleWhen = null)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            problems.Add("a link has no label.");
+        }
+
+        links.Add(new AdminPageLink(label ?? string.Empty, routeTemplate ?? string.Empty, permission ?? string.Empty, VisibleKey(visibleWhen)));
+        return this;
+    }
+
+    private string? VisibleKey(Expression<Func<T, bool>>? visibleWhen) =>
+        visibleWhen is null ? null : PageParts.Select(visibleWhen, typeof(T), problems)?.Key;
 
     /// <summary>Adds an edit button.</summary>
     /// <param name="route">UI route of the edit form, for example <c>/orders/{id}/edit</c>.</param>
@@ -387,7 +429,8 @@ public sealed class DetailPageBuilder<T> : IAdminPageBuilder
                 [.. fields],
                 [.. actions],
                 edit,
-                [.. built.Select(s => new AdminPageSection(s.Title, s.Parts.List))]),
+                [.. built.Select(s => new AdminPageSection(s.Title, s.Parts.List))],
+                [.. links]),
             Fields = PageProperties.NamesOf(typeof(T)),
             SectionFields = [.. built.Select(s => s.Parts.Fields)],
             Problems = all,
@@ -439,7 +482,8 @@ public sealed class FormPageBuilder<TInput> : IAdminPageBuilder
 
     /// <summary>
     /// Adds an input. Its kind follows the property type: <see cref="string"/> text, integers and decimals a number
-    /// (money with <paramref name="currency"/>), <see cref="DateOnly"/> a date, <see cref="bool"/> yes/no; any type with <paramref name="options"/> a choice.
+    /// (money with <paramref name="currency"/>), <see cref="DateOnly"/> a date, <see cref="bool"/> yes/no; any type with <paramref name="options"/> a choice;
+    /// a <see cref="Guid"/> with <see cref="FormInput.User"/> a user picker.
     /// </summary>
     /// <typeparam name="TValue">The property type.</typeparam>
     /// <param name="property">The property.</param>
@@ -448,10 +492,15 @@ public sealed class FormPageBuilder<TInput> : IAdminPageBuilder
     /// <param name="maxLength">Text: maximum length.</param>
     /// <param name="min">Number: smallest value.</param>
     /// <param name="max">Number: largest value.</param>
-    /// <param name="options">The values of a choice.</param>
+    /// <param name="options">The values of a choice, with labels if wanted (see <see cref="Choices"/>).</param>
     /// <param name="multiline">Text: a long text box.</param>
     /// <param name="description">Help text.</param>
     /// <param name="currency">Number: shows it as money in this three-letter currency.</param>
+    /// <param name="input">A special input, for example <see cref="FormInput.User"/>.</param>
+    /// <param name="defaultValue">
+    /// The starting value of a new form (one without <see cref="Load"/>; a form that loads its values ignores it).
+    /// It must fit the property: a string, a number, a <see cref="DateOnly"/>, a <see cref="bool"/>, or one of the option values.
+    /// </param>
     /// <returns>The same builder.</returns>
     public FormPageBuilder<TInput> Field<TValue>(
         Expression<Func<TInput, TValue>> property,
@@ -460,10 +509,12 @@ public sealed class FormPageBuilder<TInput> : IAdminPageBuilder
         int? maxLength = null,
         decimal? min = null,
         decimal? max = null,
-        IReadOnlyList<string>? options = null,
+        IReadOnlyList<Choice>? options = null,
         bool multiline = false,
         string? description = null,
-        string? currency = null)
+        string? currency = null,
+        FormInput? input = null,
+        object? defaultValue = null)
     {
         ArgumentNullException.ThrowIfNull(property);
         if (PageParts.Select(property, typeof(TInput), problems) is not { } selected)
@@ -477,7 +528,20 @@ public sealed class FormPageBuilder<TInput> : IAdminPageBuilder
         PageParts.CheckDuplicate(fields.Select(f => f.Key), selected.Key, "field", problems);
 
         string kind;
-        if (options is not null)
+        if (input is not null)
+        {
+            kind = "user";
+            if (type != typeof(Guid))
+            {
+                problems.Add($"field '{name}' is a {type.Name}; a user input needs a Guid.");
+            }
+
+            if (options is not null)
+            {
+                problems.Add($"field '{name}' is a user input and takes no options.");
+            }
+        }
+        else if (options is not null)
         {
             kind = "choice";
             PageParts.CheckOptions(options, name, problems);
@@ -501,7 +565,7 @@ public sealed class FormPageBuilder<TInput> : IAdminPageBuilder
         else
         {
             kind = "text";
-            problems.Add($"field '{name}' is a {type.Name}, which has no input; use string, a number, DateOnly, bool, or give options.");
+            problems.Add($"field '{name}' is a {type.Name}, which has no input; use string, a number, DateOnly, bool, give options, or FormInput.User() for a user id.");
         }
 
         if (multiline && kind != "textarea")
@@ -536,6 +600,8 @@ public sealed class FormPageBuilder<TInput> : IAdminPageBuilder
             problems.Add($"field '{name}' needs a three-letter currency such as EUR, not '{currency}'.");
         }
 
+        object? start = defaultValue is null ? null : PageParts.DefaultValue(defaultValue, kind, type, name, options, maxLength, min, max, problems);
+
         fields.Add(new AdminPageFormField(
             selected.Key,
             label ?? string.Empty,
@@ -544,9 +610,11 @@ public sealed class FormPageBuilder<TInput> : IAdminPageBuilder
             maxLength,
             min,
             max,
-            options is null ? null : [.. options],
+            PageParts.Options(options),
             description,
-            currency));
+            currency,
+            start,
+            input?.Permission));
         return this;
     }
 
@@ -574,9 +642,12 @@ public sealed class FormPageBuilder<TInput> : IAdminPageBuilder
             all.Add("a form needs at least one field.");
         }
 
+        // A default only starts a new form; one that loads its values ignores it.
+        List<AdminPageFormField> inputs = load is null ? [.. fields] : [.. fields.Select(f => f with { DefaultValue = null })];
+
         return new AdminPageDefinition(id, route, title, permission, "form")
         {
-            Form = new AdminPageForm(load, submit ?? new AdminPageSubmit(string.Empty, string.Empty), [.. fields], afterSave),
+            Form = new AdminPageForm(load, submit ?? new AdminPageSubmit(string.Empty, string.Empty), inputs, afterSave),
             Fields = PageProperties.NamesOf(typeof(TInput)),
             Problems = all,
         };
@@ -630,7 +701,7 @@ internal sealed class ListParts<TRow>
         }
     }
 
-    public void Filter<TValue>(Expression<Func<TRow, TValue>> property, string label, IReadOnlyList<string>? options)
+    public void Filter<TValue>(Expression<Func<TRow, TValue>> property, string label, IReadOnlyList<Choice>? options)
     {
         ArgumentNullException.ThrowIfNull(property);
         if (PageParts.Select(property, typeof(TRow), Problems) is not { } selected)
@@ -672,7 +743,7 @@ internal sealed class ListParts<TRow>
             }
         }
 
-        Filters.Add(new AdminPageFilter(selected.Key, label ?? string.Empty, kind, options is null ? null : [.. options]));
+        Filters.Add(new AdminPageFilter(selected.Key, label ?? string.Empty, kind, PageParts.Options(options)));
     }
 
     public void DefaultSort<TValue>(Expression<Func<TRow, TValue>> property, bool descending)
@@ -759,15 +830,93 @@ internal static class PageParts
         }
     }
 
-    public static void CheckOptions(IReadOnlyList<string> options, string property, List<string> problems)
+    public static void CheckOptions(IReadOnlyList<Choice> options, string property, List<string> problems)
     {
         if (options.Count == 0)
         {
             problems.Add($"'{property}' is a choice without options.");
         }
-        else if (options.Any(string.IsNullOrWhiteSpace) || options.Distinct(StringComparer.Ordinal).Count() != options.Count)
+        else if (options.Any(o => o is null || string.IsNullOrWhiteSpace(o.Value))
+            || options.Select(o => o.Value).Distinct(StringComparer.Ordinal).Count() != options.Count)
         {
             problems.Add($"the options of '{property}' must be non-empty and distinct.");
+        }
+        else if (options.Any(o => string.IsNullOrWhiteSpace(o.Label)))
+        {
+            problems.Add($"every option of '{property}' needs a label.");
+        }
+    }
+
+    public static IReadOnlyList<AdminPageOption>? Options(IReadOnlyList<Choice>? options) =>
+        options is null ? null : [.. options.Select(o => new AdminPageOption(o?.Value ?? string.Empty, o?.Label ?? string.Empty))];
+
+    /// <summary>The default value as it goes into the manifest, or <see langword="null"/> with a problem when it does not fit.</summary>
+    public static object? DefaultValue(
+        object value,
+        string kind,
+        Type type,
+        string property,
+        IReadOnlyList<Choice>? options,
+        int? maxLength,
+        decimal? min,
+        decimal? max,
+        List<string> problems)
+    {
+        switch (kind)
+        {
+            case "text" or "textarea" when value is string text:
+                if (text.Length > maxLength)
+                {
+                    problems.Add($"the default value of '{property}' is longer than its maxLength.");
+                }
+
+                return text;
+
+            case "number" or "money" when IsNumber(value.GetType()) && ToDecimal(value, type) is { } number:
+                if (number < min || number > max)
+                {
+                    problems.Add($"the default value of '{property}' is outside its min and max.");
+                }
+
+                return number;
+
+            case "date" when value is DateOnly date:
+                return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+            case "boolean" when value is bool flag:
+                return flag;
+
+            case "choice" when value is string || IsNumber(value.GetType()):
+                string chosen = Convert.ToString(value, CultureInfo.InvariantCulture)!;
+                if (options is not null && !options.Any(o => string.Equals(o?.Value, chosen, StringComparison.Ordinal)))
+                {
+                    problems.Add($"the default value '{chosen}' of '{property}' is not one of its options.");
+                }
+
+                return chosen;
+
+            case "user":
+                problems.Add($"field '{property}' is a user input and takes no default value.");
+                return null;
+
+            default:
+                problems.Add($"the default value of '{property}' is a {value.GetType().Name} that does not fit a {kind} input of a {type.Name} property.");
+                return null;
+        }
+    }
+
+    /// <summary>The number as a decimal, or <see langword="null"/> when the property type cannot hold it exactly.</summary>
+    private static decimal? ToDecimal(object value, Type target)
+    {
+        try
+        {
+            decimal number = Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+            object converted = Convert.ChangeType(number, target, CultureInfo.InvariantCulture);
+            return Convert.ToDecimal(converted, CultureInfo.InvariantCulture) == number ? number : null;
+        }
+        catch (OverflowException)
+        {
+            return null;
         }
     }
 
@@ -784,6 +933,7 @@ internal static class PageParts
             "dateTime" => type == typeof(DateTime) || type == typeof(DateTimeOffset),
             "yesNo" => type == typeof(bool),
             "badge" => type == typeof(string) || type.IsEnum,
+            "template" => scalar,
             "user" => type == typeof(string) || type == typeof(Guid),
             _ => false,
         };
@@ -803,12 +953,23 @@ internal static class PageParts
             problems.Add($"'{selected.Name}' needs a three-letter currency such as EUR, not '{chosen.Currency}'.");
         }
 
-        if (chosen.Tones is { } tones
-            && (tones.Count == 0
-                || tones.Any(t => string.IsNullOrWhiteSpace(t.Value) || !Enum.IsDefined(t.Tone))
-                || tones.Select(t => t.Value).Distinct(StringComparer.Ordinal).Count() != tones.Count))
+        if (chosen.Badges is { } badges)
         {
-            problems.Add($"the badge of '{selected.Name}' needs distinct, non-empty values with a defined tone.");
+            if (badges.Count == 0
+                || badges.Any(b => string.IsNullOrWhiteSpace(b.Value) || !Enum.IsDefined(b.Tone))
+                || badges.Select(b => b.Value).Distinct(StringComparer.Ordinal).Count() != badges.Count)
+            {
+                problems.Add($"the badge of '{selected.Name}' needs distinct, non-empty values with a defined tone.");
+            }
+            else if (badges.Any(b => string.IsNullOrWhiteSpace(b.Label)))
+            {
+                problems.Add($"every badge value of '{selected.Name}' needs a label.");
+            }
+        }
+
+        if (chosen.Kind == "template" && string.IsNullOrWhiteSpace(chosen.TextTemplate))
+        {
+            problems.Add($"the template of '{selected.Name}' is empty.");
         }
 
         if (chosen.LabelKey is { } labelKey && !PageProperties.NamesOf(owner).Contains(labelKey))

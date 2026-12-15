@@ -74,11 +74,11 @@ internal static class AuditEndpoints
         IQueryable<AuditEntryRow> query = db.Entries.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search))
         {
-            string pattern = "%" + search.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+            string pattern = AdminSearch.ContainsPattern(search);
             query = query.Where(e =>
-                EF.Functions.ILike(e.Action, pattern, "\\")
-                || (e.ActorEmail != null && EF.Functions.ILike(e.ActorEmail, pattern, "\\"))
-                || (e.TargetLabel != null && EF.Functions.ILike(e.TargetLabel, pattern, "\\")));
+                EF.Functions.ILike(e.Action, pattern, AdminSearch.EscapeCharacter)
+                || (e.ActorEmail != null && EF.Functions.ILike(e.ActorEmail, pattern, AdminSearch.EscapeCharacter))
+                || (e.TargetLabel != null && EF.Functions.ILike(e.TargetLabel, pattern, AdminSearch.EscapeCharacter)));
         }
 
         if (!string.IsNullOrWhiteSpace(action))
@@ -128,8 +128,7 @@ internal static class AuditEndpoints
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        int totalPages = (int)Math.Ceiling(total / (double)pageSize);
-        return Results.Ok(new AuditPageResponse(rows.Select(ToResponse).ToList(), page, pageSize, total, totalPages));
+        return Results.Ok(AdminPagedResult.Create(rows.Select(ToResponse).ToList(), page, pageSize, total));
     }
 
     internal static async Task<IResult> GetAsync(long id, AuditDbContext db, CancellationToken cancellationToken)

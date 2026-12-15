@@ -278,7 +278,7 @@ public sealed class PasskeyTests(PostgresFixture postgres)
         (await admin.GetAsync(UserPasskeys(Guid.NewGuid()), Ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await admin.DeleteAsync(UserPasskey(Guid.NewGuid(), passkeyId), Ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
-        AuditPageResponse audit = (await admin.GetFromJsonAsync<AuditPageResponse>(new Uri("/api/admin/audit?action=users.passkeys.remove", UriKind.Relative), Ct))!;
+        AdminPagedResult<AuditEntryResponse> audit = (await admin.GetFromJsonAsync<AdminPagedResult<AuditEntryResponse>>(new Uri("/api/admin/audit?action=users.passkeys.remove", UriKind.Relative), Ct))!;
         audit.Items.Should().HaveCount(3, "the removal and the two failed attempts are all recorded");
         AuditEntryResponse success = audit.Items.Single(e => e.Outcome == "succeeded");
         success.TargetType.Should().Be("user");

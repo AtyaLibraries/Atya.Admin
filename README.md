@@ -108,7 +108,7 @@ app.UseAuthorization();
 app.MapStaticAssets();
 app.MapAtyaAdmin();
 
-await app.RunAsync();
+await app.RunAtyaAdminAsync(); // runs the app, or a command such as "atya-admin sql"
 
 // A module of your own, with a page declared in C# (see "Declaring pages"). No Node.js needed.
 public sealed class NotesModule : IAdminModule
@@ -129,10 +129,10 @@ public sealed class NotesModule : IAdminModule
 
     // GET /api/admin/notes: a declared list reads this page shape.
     public void MapEndpoints(RouteGroupBuilder group) =>
-        group.MapGet("/", () =>
+        group.MapGet("/", (AdminListQuery list) =>
         {
             Note[] notes = [new("Hello from my module", new DateOnly(2026, 1, 1))];
-            return new { items = notes, pageNumber = 1, pageSize = 20, totalCount = notes.Length, totalPages = 1 };
+            return AdminPagedResult.Create(notes.AsQueryable().ApplyPage(list).ToList(), list, notes.Length);
         }).RequirePermission("notes.read");
 }
 
@@ -148,7 +148,7 @@ dotnet user-secrets set "Admin:Bootstrap:Email" "admin@example.com"
 dotnet user-secrets set "Admin:Bootstrap:Password" "<at least 12 characters>"
 ```
 
-First run: `dotnet run`, then open `/admin/` and sign in with the bootstrap admin. In Development the migrations create the `identity`, `settings`, `audit` and `email` schemas; the first administrator is created because the user table is empty. See [Production](#production) for everything outside Development.
+First run: `dotnet run`, then open `/admin/` and sign in with the bootstrap admin. In Development the migrations create the `identity`, `settings`, `audit` and `email` schemas; the first administrator is created because the user table is empty. Outside Development the app does not migrate: write the SQL with `dotnet run -- atya-admin sql --output ./sql` and see [Production](#production).
 
 `scripts/fresh-app-proof.ps1` runs exactly this snippet in a brand-new app on every CI build, so it cannot drift.
 
@@ -161,6 +161,8 @@ pwsh scripts/pack-local.ps1            # version 0.0.0-local.<timestamp>
 pwsh scripts/pack-local.ps1 -Version 3 # version 0.0.0-local.3
 ```
 
+NuGet keeps every package it has restored in its cache, so packing the **same version again changes nothing** in an app that already restored it. Pack a new version (the default is a new timestamp), or delete the `atya.admin.*` folders from the cache (`dotnet nuget locals global-packages --list` shows where it is).
+
 Packages land in `artifacts/packages`; add that folder as a NuGet source (`dotnet nuget add source <path> -n atya-local`). The UI ships inside `Atya.Admin.Ui`. The packages are MIT-licensed (see [LICENSE](LICENSE)).
 
 ## Production
@@ -168,7 +170,7 @@ Packages land in `artifacts/packages`; add that folder as a NuGet source (`dotne
 The full guide, with a checklist, containers, reverse proxies, several servers, the database and every option, is **[docs/deployment.md](docs/deployment.md)**. The essentials:
 
 - **HTTPS**, and set `Admin:PublicBaseUrl` so links in emails cannot be redirected by a forged `Host` header.
-- **Database scripts.** Migrations are off outside Development. Apply the idempotent scripts of `pwsh scripts/migrations-sql.ps1` (`identity.sql` first, then `settings`, `audit`, `email`, `profile`). While a schema is behind, `/health/ready` reports Unhealthy and names it.
+- **Database scripts.** Migrations are off outside Development. The app writes its own scripts: `dotnet MyApp.dll atya-admin sql --output ./sql` (no database needed). Apply `identity.sql` first, then the others. While a schema is behind, `/health/ready` reports Unhealthy and names it.
 - **Encryption keys** are kept in PostgreSQL, so sessions and emailed links survive redeploys and work on every server. Encrypt them with a certificate (`Admin:DataProtection`).
 - **Behind a proxy**, configure `Admin:ForwardedHeaders`, or the sign-in limit, the audit log and sessions see the proxy's IP address.
 - **First administrator.** `Admin:Bootstrap:Email` and `Password` are for the first start only; remove the password afterwards. Require two-factor for super-admins.
@@ -226,6 +228,8 @@ public sealed class OrdersModule : IAdminModule
 builder.Services.AddAtyaAdmin(admin => admin.AddModule<OrdersModule>());
 ```
 
+For a module with its own tables see [Module databases](#module-databases); for its lists, users and links see [List endpoints](#list-endpoints), [Users](#users) and [Links to admin pages](#links-to-admin-pages).
+
 UI side: most pages need no frontend code, see [Declaring pages](#declaring-pages). A page that needs its own React component lives in this repository: add `frontend/admin/src/modules/orders/index.ts` with `defineAdminModule({ id: "orders", routes: [{ path: "/orders", component: OrdersPage }] })` and list it in `src/modules/registry.ts`. The page is shown only when the server reports the module.
 
 Startup fails with a coded error when the module set is wrong:
@@ -256,6 +260,7 @@ Startup fails with a coded error when the module set is wrong:
 | ADM0022 | A page uses an endpoint its module does not map with that HTTP method |
 | ADM0023 | The Data Protection certificate cannot be used (path and thumbprint both set, not found, wrong password, no private key) |
 | ADM0024 | `Admin:ForwardedHeaders:Enabled` without a trusted proxy, or a malformed proxy address or network |
+| ADM0025 | A navigation item uses an unknown icon name (see [Navigation icons](#navigation-icons)) |
 
 ## Declaring pages
 
@@ -264,11 +269,12 @@ A module can declare **list**, **detail** and **form** pages in `Contribute`. Th
 ```csharp
 contributions.Page(AdminPage.List<OrderRow>("orders.list", "/orders", "Orders", "orders.read")
     .From("/")                                          // GET /api/admin/orders, paged
-    .Column(o => o.Number, "Order")
+    .Column(o => o.Number, "Order", ValueFormat.Template("ORD-{number}"))
     .Column(o => o.Total, "Total", ValueFormat.Money("EUR"))
-    .Column(o => o.Status, "Status", ValueFormat.Badge(("open", Tone.Info), ("paid", Tone.Success)), sortable: false)
+    .Column(o => o.Status, "Status",
+        ValueFormat.Badge(("open", "Open", Tone.Info), ("paid", "Paid", Tone.Success)), sortable: false)
     .Search("Search orders")
-    .Filter(o => o.Status, "Status", ["open", "paid", "cancelled"])
+    .Filter(o => o.Status, "Status", [("open", "Open"), ("paid", "Paid"), ("cancelled", "Cancelled")])
     .DefaultSort(o => o.Number)
     .RowLink("/orders/{id}")
     .Create("New order", "/orders/new", "orders.write"));
@@ -277,15 +283,20 @@ contributions.Page(AdminPage.Detail<OrderDetails>("orders.detail", "/orders/{id}
     .From("/{id}")
     .Field(o => o.Customer, "Customer")
     .Action("Cancel order", HttpMethod.Post, "/{id}/cancel", "orders.write",
-        confirm: "Cancel this order?", dangerous: true)
+        confirm: "Cancel this order?", dangerous: true, visibleWhen: o => o.CanCancel)
+    .Link("Add note", "/orders/{id}/notes/new", "orders.write")          // opens another page
     .Edit("/orders/{id}/edit", "orders.write")
-    .Section("Lines", ListSection.Of<OrderLine>().From("/{id}/lines").Column(l => l.Product, "Product")));
+    .Section("Lines", ListSection.Of<OrderLine>()
+        .From("/{id}/lines")
+        .Column(l => l.Product, "Product")
+        .Create("New line", "/orders/{id}/lines/new", "orders.write")));
 
 contributions.Page(AdminPage.Form<OrderInput>("orders.edit", "/orders/{id}/edit", "Edit order", "orders.write")
     .Load("/{id}")
     .Submit(HttpMethod.Put, "/{id}")                    // or POST
     .Field(o => o.Customer, "Customer", maxLength: 200)
     .Field(o => o.Total, "Total", min: 0, currency: "EUR")
+    .Field(o => o.AssigneeId, "Assignee", input: FormInput.User(permission: "orders.write"))   // Guid or Guid?
     .AfterSave("/orders/{id}"));
 ```
 
@@ -295,8 +306,15 @@ The demo module `products` in `samples/Atya.Admin.DemoHost` shows all of it.
 - **Columns** are sortable by default; pass `sortable: false` when the endpoint cannot sort by one.
 - **Endpoints** are relative to the module's API group (`"/"`, `"/{id}"`). **Routes** are UI routes. The first segments `account`, `login`, `forgot-password`, `reset-password`, `accept-invite`, `confirm-email`, `users`, `roles`, `settings`, `audit`, `email`, `system`, `security-report` and the route `/` belong to the platform.
 - **Placeholders** `{name}` in a page route are route parameters. In endpoints they must be route parameters (a section may also use fields of the parent object). In row links, `Link` formats, the detail title, edit and after-action routes they resolve from route parameters, then from the fields of the row or object; in `AfterSave` also from the JSON response (so at startup only the syntax of an `AfterSave` route is checked). Values are URL-encoded and never treated as HTML.
-- **Formats:** `Text`, `Number(decimals)`, `Money("EUR")`, `Date`, `DateTime`, `YesNo`, `Badge((value, Tone)...)`, `Link(route)` and `User(labelExpr)` (a user id linked to the user page). Without a format the property type decides.
-- **Form inputs** follow the property type: `string` is text (`multiline: true` for a long box), integers and decimals are numbers (money with `currency:`), `DateOnly` is a date, `bool` is yes/no, anything with `options:` is a choice. A field is required by default when its property is a non-nullable value or reference type (by the nullable annotations, so `string` is and `string?` is not) and is never required by default for `bool`; an explicit `required:` always wins. `currency:` works on numeric properties only and takes three letters (ADM0021 otherwise).
+- **Formats:** `Text`, `Number(decimals)`, `Money("EUR")`, `Date`, `DateTime`, `YesNo`, `Badge((value, Tone)...)` or `Badge((value, label, Tone)...)`, `Link(route)`, `User(labelExpr)` (a user id linked to the user page) and `Template("HD-{number}")`. Without a format the property type decides.
+- **Labels:** filter and field `options:` take plain values (`["open", "paid"]`), value and label pairs (`[("open", "Open")]`), or `Choices.Of(...)` for a list you already have. With `Badge` pairs, the label is what users see in cells, detail fields, filters and forms; the value is what is sent and stored.
+- **Templates:** placeholders name route parameters or properties of the row or object and are checked at startup. The column still sorts by its own property.
+- **Line breaks:** detail fields of text keep them.
+- **Visibility:** `visibleWhen:` on `Action` and `Link` names a `bool` property of the object; the button shows only while it is `true` (the permission is still needed). Hiding a button protects nothing: the endpoint must check the rule itself.
+- **Links and section create:** `Link` adds a button that opens a UI route. A section's `Create` adds a "new" button whose route placeholders come from route parameters and the parent object.
+- **Form inputs** follow the property type: `string` is text (`multiline: true` for a long box), integers and decimals are numbers (money with `currency:`), `DateOnly` is a date, `bool` is yes/no, anything with `options:` is a choice, and a `Guid` with `input: FormInput.User()` is a user picker. A field is required by default when its property is a non-nullable value or reference type (by the nullable annotations, so `string` is and `string?` is not) and is never required by default for `bool`; an explicit `required:` always wins. `currency:` works on numeric properties only and takes three letters (ADM0021 otherwise).
+- **User picker:** it searches `GET /api/admin/users/lookup?search=&permission=&take=`, which returns `[{ id, displayName, email }]` of enabled users (`?id={guid}` returns the stored user, also a disabled one); `permission:` offers only users who hold that declared permission. The server must still validate the id it receives.
+- **Default values:** `defaultValue:` sets the starting value of a new form (one without `Load`; a form that loads its values ignores it). It must fit the property and, for a choice, be one of its options. User pickers take none.
 - **Manifest:** `GET /api/admin/manifest` lists every declared page under `pages`. An action that reloads has `after: { "kind": "reload" }` with no `route`, and a section's list has no `create`.
 
 ### Data contract
@@ -305,12 +323,17 @@ The demo module `products` in `samples/Atya.Admin.DemoHost` shows all of it.
 |---|---|---|
 | List | `GET endpoint?page=&pageSize=&search=&sort={key}&dir=asc\|desc&{filterKey}=`; a date range sends `{key}From` and `{key}To` as `yyyy-MM-dd`, yes/no sends `true`/`false` | `{ items, pageNumber, pageSize, totalCount, totalPages }` |
 | Detail | `GET endpoint` | one object; `404` shows "Not found" |
+| User picker | `GET users/lookup?search=&permission=&take=`; `GET users/lookup?id={guid}` to show the stored user | `[{ id, displayName, email }]` |
 | Form | optional `GET` to load; `POST`/`PUT` the fields as JSON (dates `yyyy-MM-dd`, empty optional fields `null`) | `2xx` opens `AfterSave`; `400` with `errors` marks the fields; `409`/`403` show an alert |
 | Action | the method, without a body | `2xx` reloads or follows `after`; errors show `detail` |
 
 ### Startup checks
 
-Mistakes stop the app at startup: **ADM0020** (page id not `{moduleId}.{name}` in lowercase kebab segments, or a duplicate id or route), **ADM0021** (invalid or reserved route, undeclared permission, empty title or label, a list without columns or a form without fields, a format that does not fit the property type, a choice without options, an unresolvable placeholder, `Money` without a three-letter currency) and **ADM0022** (a page calls an endpoint its own module does not map with that method; `{id}` matches `{id:guid}`).
+Mistakes stop the app at startup: **ADM0020** (page id not `{moduleId}.{name}` in lowercase kebab segments, or a duplicate id or route), **ADM0021** (invalid or reserved route, undeclared permission, empty title or label, a list without columns or a form without fields, a format that does not fit the property type, a choice without options or labels, an unresolvable placeholder, a default value that does not fit, a user input on a property that is not a `Guid`, `Money` without a three-letter currency) and **ADM0022** (a page calls an endpoint its own module does not map with that method; `{id}` matches `{id:guid}`).
+
+### Navigation icons
+
+`NavigationItem.Icon` takes one of these names: `blocks`, `chart-column`, `file-text`, `house`, `key-round`, `layout-dashboard`, `mail`, `package`, `scroll-text`, `server`, `settings`, `shield`, `shield-alert`, `shopping-cart`, `ticket`, `users`. Any other name stops the app at startup (ADM0025); leave `Icon` unset for the default.
 
 ## Permissions
 
@@ -325,6 +348,33 @@ Mistakes stop the app at startup: **ADM0020** (page id not `{moduleId}.{name}` i
 - Anti-escalation: you can only grant or remove permissions you hold, rename or delete roles whose permissions you all hold, and assign or remove roles whose permissions you all hold (`super-admin` only by a super-admin). Only changed items are checked.
 - `super-admin` is read-only (no rename, delete or permission edits). You cannot change your own roles, the last enabled super-admin cannot lose the role, and a role edit that would leave you without `admin.access` is refused. Only declared permissions can be granted; stale claims are shown as unknown and dropped on save.
 - The server checks every request; the UI only hides what you can't use (`useCan`, `<Can>`, route `permission`).
+
+### Checking a permission in a handler
+
+`RequirePermission` guards a whole endpoint. When only part of what a handler does needs a permission, ask `IAdminPermissionService.HasAsync` about the signed-in user. To check **another** user, use [`IAdminUsers`](#users):
+
+```csharp
+group.MapPost("/{id:int}/assign", async (int id, Guid userId, ClaimsPrincipal principal,
+    IAdminPermissionService permissions, IAdminUsers users, CancellationToken cancellationToken) =>
+{
+    // Anyone who can open the endpoint may take an order; giving it to someone else needs more.
+    if (userId != users.CurrentUserId && !await permissions.HasAsync(principal, "orders.manage"))
+    {
+        return Results.Forbid();
+    }
+
+    if (await users.FindByIdAsync(userId, cancellationToken) is not { IsDisabled: false }
+        || !await users.HasPermissionAsync(userId, "orders.work", cancellationToken))
+    {
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["userId"] = ["This user cannot take orders."] });
+    }
+
+    // ... assign the order
+    return Results.NoContent();
+}).RequirePermission("orders.write").Audited("orders.assign");
+```
+
+Both `IAdminPermissionService` (`Atya.Admin.Authorization`) and `IAdminUsers` (`Atya.Admin.Identity`) are scoped services; `.Audited` is in `Atya.Admin.Audit`. A super-admin holds every permission, except while `Admin:Security:RequireTwoFactorForSuperAdmins` is on and they have no second factor.
 
 ## Settings
 
@@ -346,6 +396,18 @@ int max = await settings.GetAsync<int>("orders.checkout.max-items", cancellation
 - Saves use optimistic concurrency (`version`), and every save or reset writes a history row in the same transaction. Saving the current value changes nothing.
 - Values of settings that are no longer declared stay in the table and are ignored.
 - Stored values are cached in memory. A write drops that server's cache at once; with several servers, the others read the values again within `Admin:CacheRefreshSeconds` (default 30; `0` turns the cache off). Email template customisations are cached the same way.
+
+### Changing a setting through the API
+
+```http
+GET  /api/admin/settings/orders.checkout.max-items          (settings.read)
+PUT  /api/admin/settings/orders.checkout.max-items          (settings.write, header X-Atya-Admin: 1)
+     { "value": 100, "version": 0 }
+POST /api/admin/settings/orders.checkout.max-items/reset    (settings.write, header X-Atya-Admin: 1)
+     { "version": 1 }
+```
+
+Always send the `version` you read. A setting that was never saved (and one that was reset) has `version` **0**. A missing version is refused with `400`, an old one with `409`: read the setting again. Every answer to a save or reset is the setting with its new `version`.
 
 ## Profile fields
 
@@ -454,14 +516,124 @@ Administrators with `email.templates.write` (dangerous) can customise any declar
 
 ## Module databases
 
-Every module that stores data owns one PostgreSQL schema (the Settings module owns `settings`, the Audit module owns `audit`, the Email module owns `email`, the platform owns `identity`). A module registers an `IAdminModuleDatabase`; startup applies it after the identity migration whenever migrations run. Its DbContext shares the platform connection and keeps its history in its own schema:
+A module that stores data owns one PostgreSQL schema (the platform's own are `identity`, `settings`, `audit`, `email` and `profile`). One call, `services.AddAdminModuleDatabase<TContext>(schema)`, sets everything up; the module needs no database class. Here is a complete module.
+
+The entity, the DbContext and the registration:
 
 ```csharp
-services.AddDbContext<OrdersDbContext>((provider, options) => AdminDatabase.Configure(options, provider, "orders"));
-services.AddSingleton<IAdminModuleDatabase, OrdersModuleDatabase>(); // Schema => "orders"; MigrateAsync => db.Database.MigrateAsync
+using Atya.Admin;
+using Atya.Admin.Authorization;
+using Atya.Admin.Modules;
+using Microsoft.EntityFrameworkCore;
+
+public sealed class Order
+{
+    public int Id { get; set; }
+    public string Customer { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbContext(options)
+{
+    public DbSet<Order> Orders => Set<Order>();
+}
+
+public sealed class OrdersModule : IAdminModule
+{
+    public AdminModuleDescriptor Descriptor { get; } = new("orders", "Orders");
+
+    public void ConfigureServices(IServiceCollection services) =>
+        services.AddAdminModuleDatabase<OrdersDbContext>("orders");
+
+    public void Contribute(IAdminContributions contributions) =>
+        contributions.Permission(new PermissionDefinition("orders.read", "View orders"));
+
+    public void MapEndpoints(RouteGroupBuilder group) { } // see "List endpoints"
+}
 ```
 
-Use `AdminDatabase.ConfigureDesignTime(options, "orders")` in the `IDesignTimeDbContextFactory` so `dotnet ef` works without a database. See `src/Atya.Admin.Settings` for a complete example.
+`AddAdminModuleDatabase` gives the DbContext the platform's PostgreSQL connection, makes `orders` its default schema (no `HasDefaultSchema` needed) and keeps its migrations history in `orders.__ef_migrations_history`. It also has the platform apply the migrations at startup, report pending ones and include them in the SQL scripts. Two optional arguments: `configure` for more EF options, and `afterMigrate` to run code after the migrations (for example to add first rows).
+
+Add EF Core's design package to the app, in the same version as the packages use (10.0.16), and the `dotnet ef` tool:
+
+```powershell
+dotnet add package Microsoft.EntityFrameworkCore.Design --version 10.0.16
+dotnet new tool-manifest
+dotnet tool install dotnet-ef --version 10.0.16
+```
+
+Create the first migration (and one after every model change):
+
+```powershell
+dotnet ef migrations add Initial --context OrdersDbContext
+```
+
+`--context` is needed because the platform's DbContexts are in the app too. No database, connection string or design-time factory is needed.
+
+The schema is then created:
+
+- **In Development**: at startup. `dotnet run` is enough.
+- **In production**: from SQL. `dotnet MyApp.dll atya-admin sql --output ./sql` (or `dotnet run -- atya-admin sql --output ./sql`) writes `identity.sql`, `orders.sql` and one file for every other schema of the app, without connecting to a database. Apply them as in the [deployment guide](docs/deployment.md#applying-the-schema).
+
+A module in a class library without its own app gives `dotnet ef` an `IDesignTimeDbContextFactory<OrdersDbContext>` that calls `AdminDatabase.ConfigureDesignTime(options, "orders")`. A module that stores its data some other way implements `IAdminModuleDatabase` itself and registers it as a singleton.
+
+## List endpoints
+
+A declared list page sends `?page=&pageSize=&search=&sort={key}&dir=asc|desc` and reads `{ items, pageNumber, pageSize, totalCount, totalPages }`. `AdminListQuery` and `AdminPagedResult<T>` are these two shapes. For the module above:
+
+```csharp
+// using Microsoft.AspNetCore.Http.HttpResults;
+public void MapEndpoints(RouteGroupBuilder group) =>
+    group.MapGet("/", async Task<Results<ValidationProblem, Ok<AdminPagedResult<Order>>>> (
+        AdminListQuery list, OrdersDbContext db, CancellationToken cancellationToken) =>
+    {
+        if (list.Validate("customer", "createdAt") is { } problem) // 400 for another sort key or direction
+        {
+            return problem;
+        }
+
+        IQueryable<Order> query = db.Orders.AsNoTracking();
+        if (list.SearchPattern is { } pattern) // "%text%" with %, _ and \ escaped
+        {
+            query = query.Where(o => EF.Functions.ILike(o.Customer, pattern, AdminSearch.EscapeCharacter));
+        }
+
+        query = list.Sort == "customer"
+            ? (list.Descending ? query.OrderByDescending(o => o.Customer) : query.OrderBy(o => o.Customer))
+            : (list.Descending ? query.OrderByDescending(o => o.CreatedAt) : query.OrderBy(o => o.CreatedAt));
+
+        return TypedResults.Ok(await query.ToPagedResultAsync(list, cancellationToken));
+    }).RequirePermission("orders.read");
+```
+
+- `AdminListQuery` never fails on the page: `page` is at least 1 and `pageSize` 1 to 100 (default 20).
+- Order the query before `ToPagedResultAsync` (or `ApplyPage`, for your own query).
+- `page.Map(row => ...)` turns rows into response records; `AdminPagedResult.Create(items, list, totalCount)` builds a page from rows you read yourself.
+- A list's filters are ordinary query parameters of the handler.
+
+## Users
+
+Modules read users through `IAdminUsers` (`Atya.Admin.Identity`, scoped):
+
+| Member | Use |
+|---|---|
+| `CurrentUserId` | The signed-in user of the request |
+| `FindByIdAsync(id)`, `FindByEmailAsync(email)` | One user: `Id`, `DisplayName` (the email when there is no name), `Email`, `IsDisabled` |
+| `GetDisplayNamesAsync(ids)` | Names of many ids in one query, for the rows of a list |
+| `HasPermissionAsync(id, permission)` | Whether the user holds it through their roles (disabled or not) |
+| `SearchAsync(search, take, permission, enabledOnly)` | For a picker: at most 50, by name or email, enabled users unless you say otherwise, optionally only holders of a permission |
+
+The same search is an endpoint for the admin UI: `GET /api/admin/users/lookup?search=&permission=&take=` answers `[{ "id", "displayName", "email" }]` with enabled users only (`take` 20 by default, at most 50). `?id={userId}` answers that one user, or `[]`, also when disabled, so a form can show who is already chosen. It is part of the core, so it works without the Users module, and **every signed-in administrator may call it**: anyone with `admin.access` can see the names and addresses of the other users.
+
+## Links to admin pages
+
+`IAdminLinks` (singleton) builds the absolute URL of an admin UI page, for emails and other messages:
+
+```csharp
+string url = links.Page($"/orders/{order.Id}"); // https://admin.example.com/admin/orders/42
+```
+
+The address is `Admin:PublicBaseUrl`, otherwise the scheme and host of the current request, the same rule as the platform's own emails. Outside a request `Admin:PublicBaseUrl` must be set.
 
 ## Security
 

@@ -30,9 +30,7 @@ public sealed class AuditModule : IAdminModule
     public void ConfigureServices(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.AddDbContext<AuditDbContext>((provider, options) =>
-            AdminDatabase.Configure(options, provider, AuditDbContext.Schema));
-        services.AddSingleton<IAdminModuleDatabase, AuditModuleDatabase>();
+        services.AddAdminModuleDatabase<AuditDbContext>(AuditDbContext.Schema);
         services.Replace(ServiceDescriptor.Singleton<IAdminAuditLog, DatabaseAdminAuditLog>());
         services.AddHostedService<AuditRetentionService>();
     }

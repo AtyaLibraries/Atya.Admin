@@ -142,6 +142,39 @@ EXPOSE 8080
 ENTRYPOINT ["dotnet", "MyApp.dll"]
 ```
 
+`COPY . .` copies everything under the folder, so put a `.dockerignore` next to the `Dockerfile`'s build context (the folder you run `docker build` in), or `bin`, `obj` and a local packages folder end up in the build:
+
+```text
+**/bin/
+**/obj/
+packages/
+```
+
+(`packages/` is for a `globalPackagesFolder` of that name; leave your local feed out of this list.)
+
+### Packages from a local feed
+
+`docker build` sees only the folder you build from, its *build context*. Until the packages come from nuget.org, the context must hold:
+
+- `nuget.config`, naming the feed with a relative path;
+- the feed itself, for example `.feed/` with the `.nupkg` files (copy them there before building);
+- `Directory.Packages.props` and `Directory.Build.props`, if you use central package management or shared build settings.
+
+```xml
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="atya-local" value=".feed" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+</configuration>
+```
+
+```sh
+cp ../artifacts/packages/*.nupkg .feed/       # a feed outside the context cannot be read
+docker build -f MyApp/Dockerfile -t myapp .
+```
+
 The environment of the container, with the secrets coming from your orchestrator's secret store:
 
 ```sh
@@ -182,9 +215,20 @@ With several servers, apply the database scripts before deploying instead of mig
 
 Each part has its own PostgreSQL schema: `identity` (the platform), and `settings`, `audit`, `email` and `profile` (the Settings, Audit, Email and Users modules). Your own modules bring their own.
 
+### Writing the SQL scripts
+
+In production, migrations do not run at startup unless `Admin:Database:ApplyMigrationsOnStartup` is `true`. Your app writes the idempotent SQL of the version you deploy itself, one file per schema, your own modules' schemas included:
+
+```sh
+dotnet MyApp.dll atya-admin sql --output ./sql       # the published app
+dotnet run -- atya-admin sql --output ./sql          # from the project folder
+```
+
+The command prints the files it wrote and exits with code 0 without starting the web server. It needs no database and no connection string, so it can run in the build pipeline; the scripts are UTF-8 without a byte order mark. It works when `Program.cs` ends with `await app.RunAtyaAdminAsync();` instead of `await app.RunAsync();`. A wrong command prints the usage and exits with a non-zero code. In a container the arguments go after the image name, and the container's user must be able to write to the mounted folder: `docker run --rm -v "$PWD/sql:/sql" myapp atya-admin sql --output /sql`.
+
 ### Applying the schema
 
-In production, migrations do not run at startup unless `Admin:Database:ApplyMigrationsOnStartup` is `true`. Apply the idempotent SQL scripts of the version you deploy. In the Atya.Admin repository, `pwsh scripts/migrations-sql.ps1` writes them to `artifacts/sql/` (CI publishes them as the `sql` artifact). Apply `identity.sql` first, then those of the modules you use:
+Apply `identity.sql` first, then the other files the command wrote. For an app with the Settings, Audit, Email and Users modules:
 
 ```sh
 psql "$ADMIN_DB" -v ON_ERROR_STOP=1 -f identity.sql
@@ -192,13 +236,16 @@ psql "$ADMIN_DB" -v ON_ERROR_STOP=1 -f settings.sql
 psql "$ADMIN_DB" -v ON_ERROR_STOP=1 -f audit.sql
 psql "$ADMIN_DB" -v ON_ERROR_STOP=1 -f email.sql
 psql "$ADMIN_DB" -v ON_ERROR_STOP=1 -f profile.sql
+# and one for each schema of your own modules
 ```
+
+A script can be applied again: what is already there is skipped.
 
 While a schema is behind, the app logs a warning at startup and `/health/ready` reports Unhealthy, naming the schemas. Restart after applying the scripts.
 
 ### User rights
 
-Run the scripts as the database owner. With migrations off, the app's own user only reads and writes data. After the scripts (here the owner is `myapp_owner`, the app is `myapp_app`; list the schemas you have):
+Run the scripts as the database owner. With migrations off, the app's own user only reads and writes data. After the scripts (here the owner is `myapp_owner`, the app is `myapp_app`; list the schemas you have, your modules' included):
 
 ```sql
 GRANT CONNECT ON DATABASE myapp TO myapp_app;
@@ -225,7 +272,7 @@ Back up the whole database. `identity.data_protection_keys` must be part of ever
 
 1. Read what changed in the new version (its release notes, or the commit history until releases are published).
 2. Back up the database.
-3. Apply the SQL scripts of the new version.
+3. [Write the SQL scripts](#writing-the-sql-scripts) with the new build and apply them.
 4. Deploy the app.
 
 Coming from a version that did not keep the encryption keys in the database: users have to sign in again once, and pending invitation, password reset and verification links have to be sent again.

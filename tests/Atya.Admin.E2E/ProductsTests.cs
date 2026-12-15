@@ -18,6 +18,12 @@ public sealed partial class ProductsTests(E2EFixture fixture) : BrowserTest(fixt
 
     private ILocator Details => Page.GetByRole(AriaRole.Region, new() { Name = "Details", Exact = true });
 
+    private ILocator RestockLink => Page.GetByRole(AriaRole.Link, new() { Name = "Restock", Exact = true });
+
+    private ILocator Movements => Page.GetByRole(AriaRole.Region, new() { Name = "Stock movements" });
+
+    private ILocator Owner => Page.GetByRole(AriaRole.Combobox, new() { Name = "Owner", Exact = true });
+
     private ILocator ProductHeading(string name) => Page.GetByRole(AriaRole.Heading, new() { Level = 1 }).Filter(new() { HasText = name });
 
     [Fact]
@@ -64,7 +70,7 @@ public sealed partial class ProductsTests(E2EFixture fixture) : BrowserTest(fixt
         string sku = await CreateProductAsync(name, price: "12.50", status: "active");
 
         await Expect(Details.GetByText(sku, new() { Exact = true })).ToBeVisibleAsync();
-        await Expect(Details.GetByText("active", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Details.GetByText("Active", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Region, new() { Name = "Stock movements" })).ToBeVisibleAsync();
 
         await Button("Archive").ClickAsync();
@@ -72,7 +78,10 @@ public sealed partial class ProductsTests(E2EFixture fixture) : BrowserTest(fixt
         await Dialog.GetByRole(AriaRole.Button, new() { Name = "Archive", Exact = true }).ClickAsync();
 
         await Expect(Dialog).ToHaveCountAsync(0);
-        await Expect(Details.GetByText("archived", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Details.GetByText("Archived", new() { Exact = true })).ToBeVisibleAsync();
+        // Archive and Restock are shown only while the product can still be archived.
+        await Expect(Button("Archive")).ToHaveCountAsync(0);
+        await Expect(RestockLink).ToHaveCountAsync(0);
     }
 
     [Fact]
@@ -164,9 +173,110 @@ public sealed partial class ProductsTests(E2EFixture fixture) : BrowserTest(fixt
         await Expect(ProductHeading(name)).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Edit", Exact = true })).ToHaveCountAsync(0);
         await Expect(Button("Archive")).ToHaveCountAsync(0);
+        await Expect(RestockLink).ToHaveCountAsync(0);
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "New movement", Exact = true })).ToHaveCountAsync(0);
 
         await GoToAsync("/products/new");
         await Expect(Page.GetByText("You don't have access to this page")).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task Choices_show_their_labels_and_a_new_form_starts_with_its_default()
+    {
+        await SignInAsync();
+        await GoToAsync("/products/new");
+        await Expect(StatusChoice).ToHaveValueAsync("draft");
+        await Expect(StatusChoice.GetByRole(AriaRole.Option, new() { Name = "Draft", Exact = true })).ToHaveCountAsync(1);
+
+        string name = Unique("zz-labels-");
+        await CreateProductAsync(name, status: "active");
+        await OpenFromNavigationAsync("Products");
+        await Expect(StatusChoice.GetByRole(AriaRole.Option, new() { Name = "Archived", Exact = true })).ToHaveCountAsync(1);
+        await Page.GetByRole(AriaRole.Searchbox, new() { NameRegex = SearchLabel() }).FillAsync(name);
+        await Expect(Rows).ToHaveCountAsync(2);
+        await Expect(Rows.Nth(1).GetByText("Active", new() { Exact = true })).ToBeVisibleAsync();
+        // The number column is a text template and sorts by the number itself.
+        await Expect(Rows.Nth(1).GetByRole(AriaRole.Cell, new() { NameRegex = ProductNumber() })).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Columnheader, new() { Name = "Number" }).GetByRole(AriaRole.Button)).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task A_multiline_description_keeps_its_line_breaks()
+    {
+        await SignInAsync();
+        await CreateProductAsync(Unique("zz-lines-"));
+        await Page.GetByRole(AriaRole.Link, new() { Name = "Edit", Exact = true }).ClickAsync();
+        await Textbox("Description").FillAsync("First line\nSecond line");
+        await Button("Save").ClickAsync();
+
+        ILocator text = Details.GetByText("First line");
+        await Expect(text).ToHaveCSSAsync("white-space", "pre-wrap");
+        (await text.InnerTextAsync()).Should().Contain("First line\nSecond line");
+    }
+
+    [Fact]
+    public async Task Links_and_the_section_button_open_the_movement_form()
+    {
+        await SignInAsync();
+        string name = Unique("zz-restock-");
+        await CreateProductAsync(name);
+        await Expect(RestockLink).ToBeVisibleAsync();
+
+        await Movements.GetByRole(AriaRole.Link, new() { Name = "New movement", Exact = true }).ClickAsync();
+        await Expect(Heading("New stock movement")).ToBeVisibleAsync();
+        ILocator change = Page.GetByRole(AriaRole.Spinbutton, new() { Name = "Change", Exact = true });
+        await Expect(change).ToHaveValueAsync("1");
+        await change.FillAsync("4");
+        string note = Unique("note-");
+        await Textbox("Note").FillAsync(note);
+        await Button("Save").ClickAsync();
+
+        await Expect(ProductHeading(name)).ToBeVisibleAsync();
+        await Expect(Movements.GetByText(note, new() { Exact = true })).ToBeVisibleAsync();
+
+        await RestockLink.ClickAsync();
+        await Expect(Heading("New stock movement")).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task The_owner_is_picked_by_searching_and_can_be_cleared()
+    {
+        // The lookup endpoint is mocked: the browser test covers the input, not the platform's search.
+        const string ownerId = "0199c000-0000-7000-8000-000000000001";
+        var requests = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        await Page.RouteAsync(UserLookup(), route =>
+        {
+            requests.Enqueue(Uri.UnescapeDataString(route.Request.Url));
+            return route.FulfillAsync(new()
+            {
+                ContentType = "application/json",
+                Body = $$"""[{"id":"{{ownerId}}","displayName":"Ada Owner","email":"ada@example.com"}]""",
+            });
+        });
+
+        await SignInAsync();
+        await CreateProductAsync(Unique("zz-owner-"));
+        await Page.GetByRole(AriaRole.Link, new() { Name = "Edit", Exact = true }).ClickAsync();
+
+        await Owner.PressSequentiallyAsync("ada");
+        await Expect(Page.GetByRole(AriaRole.Option, new() { NameRegex = OwnerName() })).ToBeVisibleAsync();
+        await Owner.PressAsync("Enter");
+        await Expect(Owner).ToHaveValueAsync("Ada Owner");
+        await Expect(Page.GetByText("ada@example.com", new() { Exact = true })).ToBeVisibleAsync();
+        requests.Should().Contain(url => url.Contains("search=ada", StringComparison.Ordinal) && url.Contains("permission=products.read", StringComparison.Ordinal));
+        await Button("Save").ClickAsync();
+
+        // Editing loads the stored user's name.
+        await Page.GetByRole(AriaRole.Link, new() { Name = "Edit", Exact = true }).ClickAsync();
+        await Expect(Owner).ToHaveValueAsync("Ada Owner");
+        requests.Should().Contain(url => url.Contains("lookup?id=" + ownerId, StringComparison.Ordinal));
+
+        await Button("Clear").ClickAsync();
+        await Expect(Owner).ToHaveValueAsync(string.Empty);
+        await Button("Save").ClickAsync();
+        await Page.GetByRole(AriaRole.Link, new() { Name = "Edit", Exact = true }).ClickAsync();
+        await Expect(Textbox("Name")).ToBeVisibleAsync();
+        await Expect(Owner).ToHaveValueAsync(string.Empty);
     }
 
     /// <summary>Creates a product through its form and leaves the browser on its page. Returns the SKU.</summary>
@@ -188,6 +298,15 @@ public sealed partial class ProductsTests(E2EFixture fixture) : BrowserTest(fixt
         await Page.GetByRole(AriaRole.Spinbutton, new() { Name = "Stock", Exact = true }).FillAsync("3");
         await StatusChoice.SelectOptionAsync(status);
     }
+
+    [GeneratedRegex("/api/admin/users/lookup")]
+    private static partial Regex UserLookup();
+
+    [GeneratedRegex("^Ada Owner")]
+    private static partial Regex OwnerName();
+
+    [GeneratedRegex(@"^P-\d+$")]
+    private static partial Regex ProductNumber();
 
     [GeneratedRegex("^sku$", RegexOptions.IgnoreCase)]
     private static partial Regex SkuLabel();

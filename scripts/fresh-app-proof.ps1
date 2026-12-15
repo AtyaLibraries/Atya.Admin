@@ -2,7 +2,8 @@
 <#
 .SYNOPSIS
   Proves the packages work in a brand-new app: packs them, creates an app with `dotnet new web`, installs the
-  packages, uses the README "Quick start" Program.cs verbatim, runs it against PostgreSQL and smoke-tests it.
+  packages, uses the README "Quick start" Program.cs verbatim, writes its SQL scripts, runs it against PostgreSQL
+  and smoke-tests it.
 
 .DESCRIPTION
   Needs an EMPTY PostgreSQL database. Configuration comes from environment variables (nothing is hard-coded):
@@ -109,6 +110,15 @@ try {
     Invoke-Step '4. Use the README quick-start Program.cs verbatim' {
         Set-Content -LiteralPath (Join-Path $appDir 'Program.cs') -Value (Get-QuickStartProgram) -NoNewline -Encoding utf8
         Invoke-Native 'dotnet build' { dotnet build $appDir -c Release }
+    }
+
+    Invoke-Step '4b. Write the production SQL with the built app, without a database' {
+        $sqlDir = Join-Path $workDir 'sql'
+        $dll = Join-Path $appDir 'bin/Release/net10.0/FreshApp.dll'
+        Invoke-Native 'atya-admin sql' { dotnet $dll atya-admin sql --output $sqlDir }
+        foreach ($schema in @('identity', 'profile', 'settings', 'audit', 'email')) {
+            if (-not (Test-Path (Join-Path $sqlDir "$schema.sql"))) { throw "atya-admin sql did not write $schema.sql." }
+        }
     }
 
     $password = New-RandomPassword

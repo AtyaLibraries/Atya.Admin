@@ -1,6 +1,4 @@
-using Atya.Admin;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Design;
 
 namespace HelpDesk.Data;
 
@@ -14,8 +12,6 @@ internal sealed class HelpDeskDbContext(DbContextOptions<HelpDeskDbContext> opti
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasDefaultSchema(Schema);
-
         modelBuilder.Entity<Ticket>(ticket =>
         {
             ticket.ToTable("tickets");
@@ -49,16 +45,5 @@ internal sealed class HelpDeskDbContext(DbContextOptions<HelpDeskDbContext> opti
             comment.HasOne<Ticket>().WithMany().HasForeignKey(c => c.TicketId);
             comment.HasIndex(c => new { c.TicketId, c.CreatedAt });
         });
-    }
-}
-
-/// <summary>Lets <c>dotnet ef</c> build the model without a database.</summary>
-internal sealed class HelpDeskDbContextFactory : IDesignTimeDbContextFactory<HelpDeskDbContext>
-{
-    public HelpDeskDbContext CreateDbContext(string[] args)
-    {
-        DbContextOptionsBuilder<HelpDeskDbContext> options = new();
-        AdminDatabase.ConfigureDesignTime(options, HelpDeskDbContext.Schema);
-        return new HelpDeskDbContext(options.Options);
     }
 }

@@ -385,13 +385,11 @@ internal static class EmailTemplateEndpoints
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        int totalPages = (int)Math.Ceiling(total / (double)pageSize);
-        return Results.Ok(new TemplateVersionPage(
+        return Results.Ok(AdminPagedResult.Create(
             rows.Select(v => new TemplateVersionItem(v.Version, v.Action, v.ChangedAt, v.ChangedByEmail, v.Subject)).ToList(),
             page,
             pageSize,
-            total,
-            totalPages));
+            total));
     }
 
     internal static async Task<IResult> VersionAsync(string key, int version, IAdminManifest manifest, EmailDbContext db, CancellationToken cancellationToken)

@@ -114,4 +114,7 @@ public static class AdminErrorIds
 
     /// <summary><c>Admin:ForwardedHeaders</c> is enabled without any trusted proxy, or a proxy address or network is malformed.</summary>
     public const string InvalidForwardedHeaders = "ADM0024";
+
+    /// <summary>A navigation item names an icon the admin UI does not have.</summary>
+    public const string UnknownNavigationIcon = "ADM0025";
 }

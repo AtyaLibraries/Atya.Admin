@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Security.Claims;
+using Atya.Admin;
 using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
@@ -29,26 +30,23 @@ internal static class TicketEndpoints
     }
 
     private static async Task<IResult> ListAsync(
-        HelpDeskDbContext db, UserDirectory directory, ClaimsPrincipal principal, CancellationToken cancellationToken,
-        int? page = null, int? pageSize = null, string? search = null, string? sort = null, string? dir = null,
+        AdminListQuery list, HelpDeskDbContext db, IAdminUsers users, CancellationToken cancellationToken,
         string? status = null, string? priority = null, bool? assignedToMe = null)
     {
-        Guid me = directory.CurrentUserId(principal);
-        (int pageNumber, int size) = Paged.Clamp(page, pageSize);
+        if (list.Validate("number", "title", "status", "priority", "dueAt", "updatedAt") is { } invalid)
+        {
+            return invalid;
+        }
+
+        Guid me = users.CurrentUserId ?? Guid.Empty;
         IQueryable<Ticket> query = db.Tickets.AsNoTracking();
 
-        if (!string.IsNullOrWhiteSpace(search))
+        if (list.SearchPattern is { } pattern)
         {
-            string text = search.Trim();
-            string escaped = text
-                .Replace("\\", "\\\\", StringComparison.Ordinal)
-                .Replace("%", "\\%", StringComparison.Ordinal)
-                .Replace("_", "\\_", StringComparison.Ordinal);
-            string pattern = $"%{escaped}%";
-            string digits = text.StartsWith("HD-", StringComparison.OrdinalIgnoreCase) ? text[3..] : text;
+            string digits = list.Search!.StartsWith("HD-", StringComparison.OrdinalIgnoreCase) ? list.Search[3..] : list.Search;
             query = int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out int number)
-                ? query.Where(t => t.Number == number || EF.Functions.ILike(t.Title, pattern, "\\"))
-                : query.Where(t => EF.Functions.ILike(t.Title, pattern, "\\"));
+                ? query.Where(t => t.Number == number || EF.Functions.ILike(t.Title, pattern, AdminSearch.EscapeCharacter))
+                : query.Where(t => EF.Functions.ILike(t.Title, pattern, AdminSearch.EscapeCharacter));
         }
 
         if (!string.IsNullOrEmpty(status))
@@ -66,12 +64,10 @@ internal static class TicketEndpoints
             query = mine ? query.Where(t => t.AssigneeId == me) : query.Where(t => t.AssigneeId == null || t.AssigneeId != me);
         }
 
-        int total = await query.CountAsync(cancellationToken);
-        bool descending = sort is null || string.Equals(dir, "desc", StringComparison.OrdinalIgnoreCase);
-        IOrderedQueryable<Ticket> ordered = sort switch
+        bool descending = list.Sort is null || list.Descending;
+        IOrderedQueryable<Ticket> ordered = list.Sort switch
         {
-            // The column shows "HD-n" but must sort by the number.
-            "reference" => Order(query, t => t.Number, descending),
+            "number" => Order(query, t => t.Number, descending),
             "title" => Order(query, t => t.Title, descending),
             // By meaning, not alphabetically.
             "status" => Order(query, t => t.Status == TicketStatus.Open ? 0 : t.Status == TicketStatus.InProgress ? 1 : t.Status == TicketStatus.Resolved ? 2 : 3, descending),
@@ -80,29 +76,23 @@ internal static class TicketEndpoints
             _ => Order(query, t => t.UpdatedAt, descending),
         };
 
-        List<Ticket> tickets = await ordered.ThenByDescending(t => t.Number)
-            .Skip((pageNumber - 1) * size).Take(size)
-            .ToListAsync(cancellationToken);
-        IReadOnlyDictionary<Guid, AdminUser> users =
-            await directory.FindAsync(tickets.Where(t => t.AssigneeId != null).Select(t => t.AssigneeId!.Value), cancellationToken);
+        AdminPagedResult<Ticket> page = await ordered.ThenByDescending(t => t.Number).ToPagedResultAsync(list, cancellationToken);
+        IReadOnlyDictionary<Guid, string> names =
+            await users.GetDisplayNamesAsync(page.Items.Where(t => t.AssigneeId != null).Select(t => t.AssigneeId!.Value), cancellationToken);
 
-        TicketRow[] items =
-        [
-            .. tickets.Select(t => new TicketRow(
-                t.Id, t.Number, Reference(t), t.Title, t.Status, t.Priority, t.AssigneeId, Name(users, t.AssigneeId), t.AssigneeId == me,
-                t.DueAt, t.UpdatedAt)),
-        ];
-        return Results.Ok(Paged.Of(items, pageNumber, size, total));
+        return Results.Ok(page.Map(t => new TicketRow(
+            t.Id, t.Number, t.Title, t.Status, t.Priority, t.AssigneeId, Name(names, t.AssigneeId), t.AssigneeId == me,
+            t.DueAt, t.UpdatedAt)));
     }
 
     private static IOrderedQueryable<Ticket> Order<TKey>(IQueryable<Ticket> query, Expression<Func<Ticket, TKey>> key, bool descending) =>
         descending ? query.OrderByDescending(key) : query.OrderBy(key);
 
-    private static string? Name(IReadOnlyDictionary<Guid, AdminUser> users, Guid? id) =>
-        id is Guid value && users.TryGetValue(value, out AdminUser? user) ? UserDirectory.NameOf(user) : null;
+    private static string? Name(IReadOnlyDictionary<Guid, string> names, Guid? id) =>
+        id is Guid value && names.TryGetValue(value, out string? name) ? name : null;
 
     private static async Task<IResult> GetAsync(
-        Guid id, HelpDeskDbContext db, UserDirectory directory, CancellationToken cancellationToken)
+        Guid id, HelpDeskDbContext db, IAdminUsers users, CancellationToken cancellationToken)
     {
         Ticket? t = await db.Tickets.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (t is null)
@@ -111,17 +101,21 @@ internal static class TicketEndpoints
         }
 
         Guid[] ids = t.AssigneeId is Guid assigneeId ? [t.ReporterId, assigneeId] : [t.ReporterId];
-        IReadOnlyDictionary<Guid, AdminUser> users = await directory.FindAsync(ids, cancellationToken);
-        string? assigneeEmail = t.AssigneeId is Guid a && users.TryGetValue(a, out AdminUser? assignee) ? assignee.Email : null;
+        IReadOnlyDictionary<Guid, string> names = await users.GetDisplayNamesAsync(ids, cancellationToken);
+        bool open = t.Status is TicketStatus.Open or TicketStatus.InProgress;
 
         return Results.Ok(new TicketDetails(
             t.Id, t.Number, t.Title, t.Description, t.Status, t.Priority,
-            t.ReporterId, Name(users, t.ReporterId), t.AssigneeId, Name(users, t.AssigneeId), assigneeEmail,
-            t.CreatedAt, t.UpdatedAt, t.DueAt, t.ResolvedAt));
+            t.ReporterId, Name(names, t.ReporterId), t.AssigneeId, Name(names, t.AssigneeId),
+            t.CreatedAt, t.UpdatedAt, t.DueAt, t.ResolvedAt,
+            CanAssignToMe: open && t.AssigneeId != users.CurrentUserId,
+            CanResolve: open,
+            CanReopen: !open,
+            CanClose: t.Status != TicketStatus.Closed));
     }
 
     private static async Task<IResult> CreateAsync(
-        TicketInput input, HelpDeskDbContext db, UserDirectory directory, ClaimsPrincipal principal,
+        TicketInput input, HelpDeskDbContext db, IAdminUsers users,
         IAdminSettings settings, IAdminAuditContext audit, TimeProvider time, CancellationToken cancellationToken)
     {
         if (Validate(input.Title, input.Description, input.Priority) is IResult invalid)
@@ -138,7 +132,7 @@ internal static class TicketEndpoints
             Description = input.Description.Trim(),
             Status = TicketStatus.Open,
             Priority = input.Priority,
-            ReporterId = directory.CurrentUserId(principal),
+            ReporterId = users.CurrentUserId ?? throw new InvalidOperationException("No signed-in user."),
             CreatedAt = now,
             UpdatedAt = now,
             DueAt = now.AddHours(hours),
@@ -152,9 +146,9 @@ internal static class TicketEndpoints
     }
 
     private static async Task<IResult> UpdateAsync(
-        Guid id, TicketEditInput input, HelpDeskDbContext db, UserDirectory directory, AssignmentNotifier notifier,
+        Guid id, TicketEditInput input, HelpDeskDbContext db, IAdminUsers users, AssignmentNotifier notifier,
         IAdminPermissionService permissions, ClaimsPrincipal principal, IAdminAuditContext audit, TimeProvider time,
-        HttpRequest request, CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         Ticket? ticket = await db.Tickets.SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (ticket is null)
@@ -168,18 +162,19 @@ internal static class TicketEndpoints
             return invalid;
         }
 
-        Guid me = directory.CurrentUserId(principal);
-        AdminUser? assignee = null;
-        if (!string.IsNullOrWhiteSpace(input.AssigneeEmail))
+        Guid me = users.CurrentUserId ?? Guid.Empty;
+        AdminUserInfo? assignee = null;
+        bool reassigned = input.AssigneeId != ticket.AssigneeId;
+        if (reassigned && input.AssigneeId is Guid assigneeId)
         {
-            assignee = await directory.FindByEmailAsync(input.AssigneeEmail.Trim());
-            if (assignee is null)
+            assignee = await users.FindByIdAsync(assigneeId, cancellationToken);
+            if (assignee is not { IsDisabled: false }
+                || !await users.HasPermissionAsync(assigneeId, HelpDeskModule.Work, cancellationToken))
             {
-                return Problems.Invalid("assigneeEmail", "No user has this email address.");
+                return Problems.Invalid("assigneeId", "Choose an active user who can work on tickets.");
             }
         }
 
-        bool reassigned = assignee?.Id != ticket.AssigneeId;
         if (reassigned)
         {
             if (ticket.Status is TicketStatus.Resolved or TicketStatus.Closed)
@@ -188,15 +183,15 @@ internal static class TicketEndpoints
             }
 
             // Taking a free ticket or giving up your own needs no more than working on tickets.
-            bool othersInvolved = (assignee is not null && assignee.Id != me) || (ticket.AssigneeId is Guid current && current != me);
+            bool othersInvolved = (input.AssigneeId is Guid next && next != me) || (ticket.AssigneeId is Guid current && current != me);
             if (othersInvolved && !await permissions.HasAsync(principal, HelpDeskModule.Manage))
             {
                 return Problems.Forbidden("Assigning tickets to or from someone else needs \"Manage tickets\".");
             }
 
-            AdminUser? previous = ticket.AssigneeId is Guid previousId ? await directory.FindAsync(previousId) : null;
+            AdminUserInfo? previous = ticket.AssigneeId is Guid previousId ? await users.FindByIdAsync(previousId, cancellationToken) : null;
             audit.Change("assignee", previous?.Email, assignee?.Email);
-            Assign(ticket, assignee?.Id);
+            Assign(ticket, input.AssigneeId);
         }
 
         string title = input.Title.Trim();
@@ -226,17 +221,17 @@ internal static class TicketEndpoints
 
         if (reassigned && assignee is not null && assignee.Id != me)
         {
-            await notifier.NotifyAsync(ticket, assignee, request, cancellationToken);
+            await notifier.NotifyAsync(ticket, assignee, cancellationToken);
         }
 
         return Results.NoContent();
     }
 
     private static Task<IResult> AssignToMeAsync(
-        Guid id, HelpDeskDbContext db, UserDirectory directory, ClaimsPrincipal principal, IAdminAuditContext audit,
+        Guid id, HelpDeskDbContext db, IAdminUsers users, IAdminAuditContext audit,
         TimeProvider time, CancellationToken cancellationToken)
     {
-        Guid me = directory.CurrentUserId(principal);
+        Guid me = users.CurrentUserId ?? Guid.Empty;
         return ActAsync(id, db, audit, time, ticket =>
         {
             if (ticket.Status is TicketStatus.Resolved or TicketStatus.Closed)

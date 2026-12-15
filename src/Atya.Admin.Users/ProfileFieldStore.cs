@@ -75,7 +75,7 @@ internal sealed class ProfileFieldStore(ProfileDbContext db, IAdminManifest mani
             f.Order);
     }
 
-    /// <summary>Gets the values of the declared fields (all, or only <paramref name="onlyKeys"/>); rows of undeclared keys are ignored.</summary>
+    /// <summary>Gets the values of the declared fields (all, or only <paramref name="only"/>); rows of undeclared keys are ignored.</summary>
     public async Task<Dictionary<string, object?>> GetAsync(Guid userId, IReadOnlyCollection<ProfileFieldDefinition>? only, CancellationToken cancellationToken)
     {
         IReadOnlyCollection<ProfileFieldDefinition> fields = only ?? Fields;
@@ -239,8 +239,8 @@ internal sealed class ProfileFieldStore(ProfileDbContext db, IAdminManifest mani
 
     private static IQueryable<ProfileValueRow> ContainsText(IQueryable<ProfileValueRow> rows, string text)
     {
-        string pattern = "%" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
-        return rows.Where(r => EF.Functions.ILike(r.TextValue!, pattern, "\\"));
+        string pattern = "%" + AdminSearch.EscapeLike(text) + "%";
+        return rows.Where(r => EF.Functions.ILike(r.TextValue!, pattern, AdminSearch.EscapeCharacter));
     }
 
     private static (object? Value, string? Error) ParseFilterValue(ProfileFieldDefinition field, string text) =>

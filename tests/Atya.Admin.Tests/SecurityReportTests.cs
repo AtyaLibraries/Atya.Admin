@@ -56,7 +56,7 @@ public sealed class SecurityReportTests(PostgresFixture postgres)
         report.Should().Be(new SecurityReportResponse(2, 2, 2, 2, 90));
 
         // Admins: a super-admin and a role that grants admin.access, both without two-factor. A passkey, two-factor, a disabled or pending admin, and a plain reader are out.
-        SecurityPageResponse<SecurityUserRow> admins = await SectionAsync<SecurityUserRow>(admin, "admins-without-two-factor");
+        AdminPagedResult<SecurityUserRow> admins = await SectionAsync<SecurityUserRow>(admin, "admins-without-two-factor");
         admins.Items.Select(u => u.Email).Should().Equal(AdminEmail, "roleadmin@example.test");
         admins.TotalCount.Should().Be(report.AdminsWithoutTwoFactor);
         admins.Items.All(u => u.LockoutEnd is null).Should().BeTrue();
@@ -64,19 +64,19 @@ public sealed class SecurityReportTests(PostgresFixture postgres)
         admins.Items[1].Roles.Should().ContainSingle().Which.Should().Be("r-admin-access");
 
         // Unused: never signed in for 100 days and last signed in 120 days ago; longest unused first. Recent, disabled and pending users are out.
-        SecurityPageResponse<SecurityUserRow> unused = await SectionAsync<SecurityUserRow>(admin, "unused-accounts");
+        AdminPagedResult<SecurityUserRow> unused = await SectionAsync<SecurityUserRow>(admin, "unused-accounts");
         unused.Items.Select(u => u.Email).Should().Equal("stale@example.test", "neversignedin@example.test");
         unused.Items[1].LastSignInAt.Should().BeNull();
         unused.TotalCount.Should().Be(report.UnusedAccounts);
 
         // Locked: right now only; the lockout that ended and the disabled account are out. The latest end comes first.
-        SecurityPageResponse<SecurityUserRow> locked = await SectionAsync<SecurityUserRow>(admin, "locked-accounts");
+        AdminPagedResult<SecurityUserRow> locked = await SectionAsync<SecurityUserRow>(admin, "locked-accounts");
         locked.Items.Select(u => u.Email).Should().Equal("locked2@example.test", "locked@example.test");
         locked.Items.All(u => u.LockoutEnd is not null).Should().BeTrue();
         locked.TotalCount.Should().Be(report.LockedAccounts);
 
         // Roles without members, super-admin excepted; a role whose only member is disabled is in use.
-        SecurityPageResponse<SecurityRoleRow> roles = await SectionAsync<SecurityRoleRow>(admin, "unused-roles");
+        AdminPagedResult<SecurityRoleRow> roles = await SectionAsync<SecurityRoleRow>(admin, "unused-roles");
         roles.Items.Select(r => r.Name).Should().Equal("r-empty-a", "r-empty-b");
         roles.Items[0].Description.Should().Be("Nobody has it");
         roles.TotalCount.Should().Be(report.UnusedRoles);
@@ -117,7 +117,7 @@ public sealed class SecurityReportTests(PostgresFixture postgres)
         await CreateUserAsync(factory, "securesuper@example.test", roles: [AdminPermissions.SuperAdminRole], passkey: true);
         using HttpClient viewer = await SignInAsync(factory, "viewer@example.test");
 
-        SecurityPageResponse<SecurityUserRow> admins = await SectionAsync<SecurityUserRow>(viewer, "admins-without-two-factor");
+        AdminPagedResult<SecurityUserRow> admins = await SectionAsync<SecurityUserRow>(viewer, "admins-without-two-factor");
 
         admins.Items.Select(u => u.Email).Should().Equal(AdminEmail);
         (await viewer.GetFromJsonAsync<SecurityReportResponse>(Url("/security-report"), Ct))!.AdminsWithoutTwoFactor.Should().Be(1);
@@ -130,10 +130,10 @@ public sealed class SecurityReportTests(PostgresFixture postgres)
         using HttpClient admin = await SignInAsync(factory, AdminEmail);
         await SeedAsync(factory);
 
-        SecurityPageResponse<SecurityUserRow> first = await SectionAsync<SecurityUserRow>(admin, "admins-without-two-factor", "?page=1&pageSize=1");
+        AdminPagedResult<SecurityUserRow> first = await SectionAsync<SecurityUserRow>(admin, "admins-without-two-factor", "?page=1&pageSize=1");
         first.Items.Select(u => u.Email).Should().Equal(AdminEmail);
         (first.PageNumber, first.PageSize, first.TotalCount, first.TotalPages).Should().Be((1, 1, 2, 2));
-        SecurityPageResponse<SecurityUserRow> second = await SectionAsync<SecurityUserRow>(admin, "admins-without-two-factor", "?page=2&pageSize=1");
+        AdminPagedResult<SecurityUserRow> second = await SectionAsync<SecurityUserRow>(admin, "admins-without-two-factor", "?page=2&pageSize=1");
         second.Items.Select(u => u.Email).Should().Equal("roleadmin@example.test");
         (await SectionAsync<SecurityUserRow>(admin, "admins-without-two-factor", "?page=3&pageSize=1")).Items.Should().BeEmpty();
         (await SectionAsync<SecurityRoleRow>(admin, "unused-roles", "?pageSize=1&page=2")).Items.Select(r => r.Name).Should().Equal("r-empty-b");
@@ -210,11 +210,11 @@ public sealed class SecurityReportTests(PostgresFixture postgres)
         await CreateRoleAsync(factory, "r-empty-b", null);
     }
 
-    private static async Task<SecurityPageResponse<T>> SectionAsync<T>(HttpClient client, string section, string query = "")
+    private static async Task<AdminPagedResult<T>> SectionAsync<T>(HttpClient client, string section, string query = "")
     {
         HttpResponseMessage response = await client.GetAsync(Url("/security-report/" + section + query), Ct);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        return (await response.Content.ReadFromJsonAsync<SecurityPageResponse<T>>(Ct))!;
+        return (await response.Content.ReadFromJsonAsync<AdminPagedResult<T>>(Ct))!;
     }
 
     private static async Task<Dictionary<string, string[]>> ErrorsAsync(HttpResponseMessage response)

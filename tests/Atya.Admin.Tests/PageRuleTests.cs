@@ -157,7 +157,7 @@ public sealed class PageRuleTests
         Invalid("does not fit", List().Column(r => r.Tags, "T"));
         Invalid("does not fit", Detail().Field(r => r.Sku, "T", ValueFormat.Number()));
         Invalid("decimals", List().Column(r => r.Total, "T", ValueFormat.Number(-1)));
-        Invalid("distinct", List().Column(r => r.Sku, "T", ValueFormat.Badge()));
+        Invalid("distinct", List().Column(r => r.Sku, "T", ValueFormat.Badge(Array.Empty<(string, Tone)>())));
         Invalid("distinct", List().Column(r => r.Sku, "T", ValueFormat.Badge(("a", Tone.Info), ("a", Tone.Danger))));
     }
 
@@ -363,6 +363,215 @@ public sealed class PageRuleTests
             ("number", true));
     }
 
+    [Fact]
+    public void Filter_field_and_badge_options_carry_labels_and_plain_values_label_themselves()
+    {
+        IReadOnlyList<string> states = ["a", "b"];
+        AdminManifest manifest = Build(
+            List()
+                .Column(r => r.Sku, "Sku", ValueFormat.Badge(("open", "Open", Tone.Info), ("in-progress", "In progress", Tone.Warning)))
+                .Column(r => r.Kind, "Kind", ValueFormat.Badge(("First", Tone.Info)))
+                .Filter(r => r.Sku, "Sku", [("open", "Open"), ("in-progress", "In progress")])
+                .Filter(r => r.Kind, "Kind", Choices.Of(states)),
+            Form().Field(i => i.Note, "Note", options: Choices.Of(("low", "Low"))).Field(i => i.State, "State", options: ["First"]));
+
+        AdminPageList list = manifest.Pages[0].Definition.List!;
+        list.Columns[1].Format.Options.Should().Equal(new AdminPageOption("open", "Open"), new AdminPageOption("in-progress", "In progress"));
+        list.Columns[1].Format.Tones.Should().Contain("in-progress", "warning");
+        list.Columns[2].Format.Options.Should().Equal(new AdminPageOption("First", "First"));
+        list.Filters[0].Options.Should().Equal(new AdminPageOption("open", "Open"), new AdminPageOption("in-progress", "In progress"));
+        list.Filters[1].Options.Should().Equal(new AdminPageOption("a", "a"), new AdminPageOption("b", "b"));
+        manifest.Pages[1].Definition.Form!.Fields[1].Options.Should().Equal(new AdminPageOption("low", "Low"));
+        manifest.Pages[1].Definition.Form!.Fields[2].Options.Should().Equal(new AdminPageOption("First", "First"));
+    }
+
+    [Fact]
+    public void ADM0021_rejects_choices_without_labels_or_with_repeated_values()
+    {
+        Invalid("needs a label", List().Filter(r => r.Sku, "Sku", [("a", " ")]));
+        Invalid("needs a label", Form().Field(i => i.Note, "Note", options: [("a", "")]));
+        Invalid("distinct", Form().Field(i => i.Note, "Note", options: [("a", "A"), ("a", "B")]));
+        Invalid("needs a label", List().Column(r => r.Sku, "Sku", ValueFormat.Badge(("a", "", Tone.Info))));
+    }
+
+    [Fact]
+    public void A_template_column_keeps_its_own_key_for_sorting()
+    {
+        AdminPageColumn column = Build(List().Column(r => r.Stock, "Number", ValueFormat.Template("HD-{stock}-{name}")))
+            .Pages[0].Definition.List!.Columns[1];
+
+        column.Should().Match<AdminPageColumn>(c => c.Key == "stock" && c.Sortable);
+        column.Format.Kind.Should().Be("template");
+        column.Format.Template.Should().Be("HD-{stock}-{name}");
+
+        Action section = () => Build(Detail().Section("Lines", ListSection.Of<Line>()
+            .From("/{id}/lines")
+            .Column(l => l.Number, "Line", ValueFormat.Template("{name}-{number}"))));
+        section.Should().NotThrow();
+    }
+
+    [Fact]
+    public void ADM0021_rejects_bad_text_templates()
+    {
+        Invalid("the template of column 'stock'", List().Column(r => r.Stock, "N", ValueFormat.Template("HD-{nope}")));
+        Invalid("the template of field 'stock'", Detail().Field(r => r.Stock, "N", ValueFormat.Template("HD-{nope}")));
+        Invalid("malformed", List().Column(r => r.Stock, "N", ValueFormat.Template("HD-{stock")));
+        Invalid("is empty", List().Column(r => r.Stock, "N", ValueFormat.Template(" ")));
+        Invalid("does not fit", List().Column(r => r.Tags, "N", ValueFormat.Template("x")));
+    }
+
+    [Fact]
+    public void Links_section_create_and_visibility_are_in_the_manifest()
+    {
+        AdminPageDetail detail = Build(Detail()
+            .Action("Reopen", HttpMethod.Post, "/{id}/reopen", Write, visibleWhen: r => r.CanReopen)
+            .Action("Close", HttpMethod.Post, "/{id}/close", Write)
+            .Link("Add comment", "/orders/{id}/comments/new", Write, visibleWhen: r => r.Paid)
+            .Section("Lines", ListSection.Of<Line>()
+                .From("/{id}/lines")
+                .Column(l => l.Product, "Product")
+                .Create("New line", "/orders/{id}/{stock-code}/new", Write)))
+            .Pages[0].Definition.Detail!;
+
+        detail.Actions.Select(a => a.VisibleWhen).Should().Equal("can-reopen", null);
+        detail.Links.Should().Equal(new AdminPageLink("Add comment", "/orders/{id}/comments/new", Write, "paid"));
+        detail.Sections[0].List.Create.Should().Be(new AdminPageCreate("New line", "/orders/{id}/{stock-code}/new", Write));
+    }
+
+    [Fact]
+    public void ADM0021_rejects_bad_links_section_create_buttons_and_visibility()
+    {
+        static ListSectionBuilder<Line> Lines() => ListSection.Of<Line>().From("/{id}/lines").Column(l => l.Product, "Product");
+
+        Invalid("'orders.ghost'", Detail().Link("Go", "/orders/{id}/go", "orders.ghost"));
+        Invalid("'orders.ghost'", Detail().Section("Lines", Lines().Create("New", "/x", "orders.ghost")));
+        Invalid("no label", Detail().Link(" ", "/x", Write));
+        Invalid("no label", Detail().Section("Lines", Lines().Create("", "/x", Write)));
+        Invalid("'{nope}'", Detail().Link("Go", "/orders/{nope}", Write));
+        Invalid("start with", Detail().Link("Go", "https://example.test", Write));
+        // A section's create route resolves from the parent object, not from the section's rows.
+        Invalid("'{product}'", Detail().Section("Lines", Lines().Create("New", "/x/{product}", Write)));
+        Invalid("nested", Detail().Action("Go", HttpMethod.Post, "/{id}/go", Write, visibleWhen: r => r.Name.Length > 0));
+        Invalid("nested", Detail().Link("Go", "/x", Write, visibleWhen: r => !r.Paid));
+        Invalid("[JsonIgnore]", Detail().Link("Go", "/x", Write, visibleWhen: r => r.Secret));
+    }
+
+    [Fact]
+    public void A_user_input_is_in_the_manifest_with_its_permission()
+    {
+        AdminPageForm form = Build(Form()
+            .Field(i => i.Owner, "Owner", input: FormInput.User(permission: Read))
+            .Field(i => i.Reviewer, "Reviewer", input: FormInput.User()))
+            .Pages[0].Definition.Form!;
+
+        form.Fields.Skip(1).Select(f => (f.Kind, f.Required, f.UserPermission)).Should().Equal(
+            ("user", true, Read),
+            ("user", false, null));
+    }
+
+    [Fact]
+    public void ADM0021_rejects_misused_user_inputs()
+    {
+        Invalid("needs a Guid", Form().Field(i => i.Note, "Note", input: FormInput.User()));
+        Invalid("takes no options", Form().Field(i => i.Owner, "Owner", options: ["a"], input: FormInput.User()));
+        Invalid("'orders.ghost'", Form().Field(i => i.Owner, "Owner", input: FormInput.User("orders.ghost")));
+        Invalid("takes no default", Form().Field(i => i.Owner, "Owner", input: FormInput.User(), defaultValue: Guid.NewGuid()));
+        Invalid("maxLength", Form().Field(i => i.Owner, "Owner", maxLength: 3, input: FormInput.User()));
+        Invalid("FormInput.User()", Form().Field(i => i.Owner, "Owner"));
+    }
+
+    [Fact]
+    public void Default_values_start_a_new_form_only()
+    {
+        static FormPageBuilder<Input> Fields(FormPageBuilder<Input> form) => form
+            .Field(i => i.Note, "Note", defaultValue: "hello")
+            .Field(i => i.Count, "Count", min: 0, defaultValue: 3)
+            .Field(i => i.Price, "Price", defaultValue: 2.5)
+            .Field(i => i.DueOn, "Due", defaultValue: new DateOnly(2026, 3, 1))
+            .Field(i => i.Gift, "Gift", defaultValue: true)
+            .Field(i => i.State, "State", options: ["First", "Second"], defaultValue: "Second")
+            .Field(i => i.Optional, "Priority", options: ["1", "2"], defaultValue: 2);
+
+        object?[] values = [.. Build(Fields(Form())).Pages[0].Definition.Form!.Fields.Select(f => f.DefaultValue)];
+        object?[] expected = [null, "hello", 3m, 2.5m, "2026-03-01", true, "Second", "2"];
+        values.Should().Equal(expected);
+
+        Build(Fields(Form().Load("/"))).Pages[0].Definition.Form!.Fields.Should().OnlyContain(f => f.DefaultValue == null);
+    }
+
+    [Fact]
+    public void ADM0021_rejects_default_values_that_do_not_fit()
+    {
+        Invalid("does not fit", Form().Field(i => i.Note, "Note", defaultValue: 1));
+        Invalid("does not fit", Form().Field(i => i.Count, "Count", defaultValue: "1"));
+        Invalid("does not fit", Form().Field(i => i.Count, "Count", defaultValue: 1.5));
+        Invalid("does not fit", Form().Field(i => i.Count, "Count", defaultValue: long.MaxValue));
+        Invalid("does not fit", Form().Field(i => i.Price, "Price", defaultValue: double.NaN));
+        Invalid("does not fit", Form().Field(i => i.DueOn, "Due", defaultValue: "2026-01-01"));
+        Invalid("does not fit", Form().Field(i => i.Gift, "Gift", defaultValue: "yes"));
+        Invalid("not one of its options", Form().Field(i => i.Note, "Note", options: ["a"], defaultValue: "b"));
+        Invalid("outside its min and max", Form().Field(i => i.Count, "Count", min: 1, defaultValue: 0));
+        Invalid("longer than its maxLength", Form().Field(i => i.Note, "Note", maxLength: 2, defaultValue: "abc"));
+    }
+
+    [Theory]
+    [InlineData("tickets")]
+    [InlineData("Ticket")]
+    [InlineData("")]
+    public void ADM0025_rejects_an_unknown_navigation_icon(string icon)
+    {
+        Action build = () => new AdminBuilder(new ServiceCollection()).AddModule(new IconModule(icon)).Build();
+
+        build.Should().Throw<AdminConfigurationException>()
+            .Where(e => e.ErrorId == AdminErrorIds.UnknownNavigationIcon && e.Message.Contains($"'{icon}'", StringComparison.Ordinal) && e.Message.Contains("ticket", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("ticket")]
+    [InlineData(null)]
+    public void A_known_navigation_icon_or_none_is_accepted(string? icon)
+    {
+        Action build = () => new AdminBuilder(new ServiceCollection()).AddModule(new IconModule(icon)).Build();
+
+        build.Should().NotThrow();
+    }
+
+    [Fact]
+    public void The_server_and_the_admin_UI_have_the_same_icon_names()
+    {
+        DirectoryInfo? root = new(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Atya.Admin.slnx")))
+        {
+            root = root.Parent;
+        }
+
+        string source = File.ReadAllText(Path.Combine(root!.FullName, "frontend", "admin", "src", "shell", "icons.ts"));
+        string set = source[source.IndexOf("const icons", StringComparison.Ordinal)..];
+        set = set[..set.IndexOf("};", StringComparison.Ordinal)];
+        IEnumerable<string> names = set.Split('\n')
+            .Skip(1)
+            .Select(line => line.Split(':')[0].Trim().Trim('"'))
+            .Where(name => name.Length > 0);
+
+        names.Should().BeEquivalentTo(AdminModuleGraph.NavigationIcons);
+    }
+
+    private sealed class IconModule(string? icon) : IAdminModule
+    {
+        public AdminModuleDescriptor Descriptor { get; } = new("orders", "Orders");
+
+        public void ConfigureServices(IServiceCollection services)
+        {
+        }
+
+        public void Contribute(IAdminContributions contributions) =>
+            contributions.Navigation(new NavigationItem("orders.list", "Orders", "/orders", Icon: icon));
+
+        public void MapEndpoints(RouteGroupBuilder group)
+        {
+        }
+    }
+
     private static RouteEndpoint Endpoint(string method, string pattern, string module) =>
         new(
             _ => Task.CompletedTask,
@@ -390,9 +599,11 @@ public sealed class PageRuleTests
         Kind Kind,
         DateOnly? ShippedOn,
         string[] Tags,
-        [property: JsonIgnore] string Hidden);
+        [property: JsonIgnore] string Hidden,
+        [property: JsonPropertyName("can-reopen")] bool CanReopen,
+        [property: JsonIgnore] bool Secret);
 
-    public sealed record Line(string Product);
+    public sealed record Line(string Product, int Number);
 
     public sealed record Input(
         string Name,
@@ -405,7 +616,9 @@ public sealed class PageRuleTests
         bool Gift,
         Kind State,
         int? Optional,
-        DateTimeOffset? DeliveredAt);
+        DateTimeOffset? DeliveredAt,
+        Guid Owner,
+        Guid? Reviewer);
 
     private sealed class PageWithoutEndpointModule : IAdminModule
     {

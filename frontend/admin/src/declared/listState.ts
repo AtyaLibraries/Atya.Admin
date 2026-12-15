@@ -20,7 +20,7 @@ export function filterParameters(filter: PageFilter): string[] {
 function isValid(filter: PageFilter, value: string): boolean {
   switch (filter.kind) {
     case "choice":
-      return (filter.options ?? []).includes(value);
+      return (filter.options ?? []).some((option) => option.value === value);
     case "boolean":
       return value === "true" || value === "false";
     default:

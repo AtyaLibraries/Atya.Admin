@@ -36,32 +36,32 @@ public sealed class UsersEndpointTests(PostgresFixture postgres)
         await CreateUserAsync(factory, "carol@sample.test", "Carol Xavier", createdAt: DateTimeOffset.UtcNow.AddDays(-1));
         using HttpClient client = await SignInAsync(factory, AdminEmail);
 
-        UserPageResponse all = (await client.GetFromJsonAsync<UserPageResponse>(Url(), Ct))!;
+        AdminPagedResult<UserResponse> all = (await client.GetFromJsonAsync<AdminPagedResult<UserResponse>>(Url(), Ct))!;
         all.TotalCount.Should().Be(4);
         all.PageNumber.Should().Be(1);
         all.PageSize.Should().Be(20);
         all.TotalPages.Should().Be(1);
         all.Items.Select(u => u.Email).First().Should().Be(AdminEmail, "createdAt desc is the default and the bootstrap admin was created last");
 
-        UserPageResponse byEmail = (await client.GetFromJsonAsync<UserPageResponse>(Url("?sort=email&pageSize=2&page=2"), Ct))!;
+        AdminPagedResult<UserResponse> byEmail = (await client.GetFromJsonAsync<AdminPagedResult<UserResponse>>(Url("?sort=email&pageSize=2&page=2"), Ct))!;
         byEmail.Items.Select(u => u.Email).Should().Equal("bob@example.test", "carol@sample.test");
         byEmail.TotalCount.Should().Be(4);
         byEmail.TotalPages.Should().Be(2);
         byEmail.PageNumber.Should().Be(2);
 
-        UserPageResponse byNameDesc = (await client.GetFromJsonAsync<UserPageResponse>(Url("?sort=displayName&dir=desc"), Ct))!;
+        AdminPagedResult<UserResponse> byNameDesc = (await client.GetFromJsonAsync<AdminPagedResult<UserResponse>>(Url("?sort=displayName&dir=desc"), Ct))!;
         byNameDesc.Items.Select(u => u.DisplayName).First().Should().Be("Test Admin");
 
-        UserPageResponse oldestFirst = (await client.GetFromJsonAsync<UserPageResponse>(Url("?sort=createdAt&dir=asc"), Ct))!;
+        AdminPagedResult<UserResponse> oldestFirst = (await client.GetFromJsonAsync<AdminPagedResult<UserResponse>>(Url("?sort=createdAt&dir=asc"), Ct))!;
         oldestFirst.Items.Select(u => u.Email).First().Should().Be("alice@example.test");
 
-        UserPageResponse byDomain = (await client.GetFromJsonAsync<UserPageResponse>(Url("?search=SAMPLE.TEST"), Ct))!;
+        AdminPagedResult<UserResponse> byDomain = (await client.GetFromJsonAsync<AdminPagedResult<UserResponse>>(Url("?search=SAMPLE.TEST"), Ct))!;
         byDomain.Items.Should().ContainSingle().Which.Email.Should().Be("carol@sample.test");
 
-        UserPageResponse byName = (await client.GetFromJsonAsync<UserPageResponse>(Url("?search=bob%20yar"), Ct))!;
+        AdminPagedResult<UserResponse> byName = (await client.GetFromJsonAsync<AdminPagedResult<UserResponse>>(Url("?search=bob%20yar"), Ct))!;
         byName.Items.Should().ContainSingle().Which.Email.Should().Be("bob@example.test");
 
-        UserPageResponse none = (await client.GetFromJsonAsync<UserPageResponse>(Url("?search=nobody-here"), Ct))!;
+        AdminPagedResult<UserResponse> none = (await client.GetFromJsonAsync<AdminPagedResult<UserResponse>>(Url("?search=nobody-here"), Ct))!;
         none.Items.Should().BeEmpty();
         none.TotalCount.Should().Be(0);
     }
@@ -389,8 +389,8 @@ public sealed class UsersEndpointTests(PostgresFixture postgres)
         await Task.Delay(50, Ct);
         using HttpClient admin = await SignInAsync(factory, AdminEmail);
 
-        UserPageResponse asc = (await admin.GetFromJsonAsync<UserPageResponse>(Url("?sort=lastSignInAt&dir=asc"), Ct))!;
-        UserPageResponse desc = (await admin.GetFromJsonAsync<UserPageResponse>(Url("?sort=lastSignInAt&dir=desc"), Ct))!;
+        AdminPagedResult<UserResponse> asc = (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(Url("?sort=lastSignInAt&dir=asc"), Ct))!;
+        AdminPagedResult<UserResponse> desc = (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(Url("?sort=lastSignInAt&dir=desc"), Ct))!;
 
         asc.Items.Select(u => u.Email).Should().Equal("early@example.test", "late@example.test", AdminEmail, "never@example.test");
         desc.Items.Select(u => u.Email).Should().Equal(AdminEmail, "late@example.test", "early@example.test", "never@example.test");

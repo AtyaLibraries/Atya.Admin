@@ -1,7 +1,6 @@
 using Atya.Admin.Modules;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Atya.Admin.Users;
 
@@ -63,25 +62,5 @@ internal sealed class ProfileDbContextDesignFactory : IDesignTimeDbContextFactor
         var builder = new DbContextOptionsBuilder<ProfileDbContext>();
         AdminDatabase.ConfigureDesignTime(builder, ProfileDbContext.Schema);
         return new ProfileDbContext(builder.Options);
-    }
-}
-
-/// <summary>Applies the profile migrations at startup (see <see cref="IAdminModuleDatabase"/>).</summary>
-internal sealed class ProfileModuleDatabase(IServiceScopeFactory scopeFactory) : IAdminModuleDatabase
-{
-    public string Schema => ProfileDbContext.Schema;
-
-    public async Task MigrateAsync(CancellationToken cancellationToken)
-    {
-        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
-        ProfileDbContext db = scope.ServiceProvider.GetRequiredService<ProfileDbContext>();
-        await db.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task<bool> HasPendingMigrationsAsync(CancellationToken cancellationToken)
-    {
-        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
-        ProfileDbContext db = scope.ServiceProvider.GetRequiredService<ProfileDbContext>();
-        return (await db.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any();
     }
 }

@@ -8,22 +8,20 @@ internal static class TicketLimits
 }
 
 internal sealed record TicketRow(
-    Guid Id, int Number, string Reference, string Title, string Status, string Priority,
+    Guid Id, int Number, string Title, string Status, string Priority,
     Guid? AssigneeId, string? AssigneeName, bool AssignedToMe,
     DateTimeOffset DueAt, DateTimeOffset UpdatedAt);
 
+/// <summary>What the detail page shows and the edit form loads. The Can... flags decide which buttons show.</summary>
 internal sealed record TicketDetails(
     Guid Id, int Number, string Title, string Description, string Status, string Priority,
-    Guid ReporterId, string? ReporterName, Guid? AssigneeId, string? AssigneeName, string? AssigneeEmail,
-    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset DueAt, DateTimeOffset? ResolvedAt)
-{
-    /// <summary>The text of the link to the comment form.</summary>
-    public string AddComment { get; } = "Add a comment";
-}
+    Guid ReporterId, string? ReporterName, Guid? AssigneeId, string? AssigneeName,
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset DueAt, DateTimeOffset? ResolvedAt,
+    bool CanAssignToMe, bool CanResolve, bool CanReopen, bool CanClose);
 
 internal sealed record TicketInput(string Title, string Description, string Priority);
 
-internal sealed record TicketEditInput(string Title, string Description, string Priority, string? AssigneeEmail);
+internal sealed record TicketEditInput(string Title, string Description, string Priority, Guid? AssigneeId);
 
 internal sealed record TicketCreated(Guid Id, int Number);
 

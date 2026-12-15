@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import type { Tone, ValueFormat } from "../manifest/pages";
 import { Badge, type BadgeTone } from "../ui/Badge";
-import { fillPath, type Sources } from "./templates";
+import { fillPath, fillText, type Sources } from "./templates";
 
 const dateOnly = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -68,7 +68,12 @@ export function Value({ format, value, sources, record, plain }: ValueProps) {
     case "badge": {
       const text = asText(value);
       const tone = format.tones && Object.hasOwn(format.tones, text) ? format.tones[text] : undefined;
-      return <Badge tone={tone ? badgeTones[tone] : "neutral"}>{text}</Badge>;
+      const label = format.options?.find((option) => option.value === text)?.label ?? text;
+      return <Badge tone={tone ? badgeTones[tone] : "neutral"}>{label}</Badge>;
+    }
+    case "template": {
+      const text = format.template ? fillText(format.template, ...sources) : null;
+      return text ?? <span className="ar-muted">—</span>;
     }
     case "link": {
       const to = format.route ? fillPath(format.route, ...sources) : null;

@@ -32,4 +32,4 @@ app.UseAuthorization();
 app.MapStaticAssets();
 app.MapAtyaAdmin();
 
-await app.RunAsync();
+await app.RunAtyaAdminAsync();

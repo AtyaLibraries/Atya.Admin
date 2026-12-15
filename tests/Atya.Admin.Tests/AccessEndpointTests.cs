@@ -426,14 +426,14 @@ public sealed class AccessEndpointTests(PostgresFixture postgres)
 
         static Uri UsersUrl(string query) => new("/api/admin/users" + query, UriKind.Relative);
 
-        UserPageResponse all = (await admin.GetFromJsonAsync<UserPageResponse>(UsersUrl("?sort=email&dir=asc"), Ct))!;
-        UserPageResponse filtered = (await admin.GetFromJsonAsync<UserPageResponse>(UsersUrl("?role=Auditors&sort=email&dir=asc"), Ct))!;
-        UserPageResponse caseInsensitive = (await admin.GetFromJsonAsync<UserPageResponse>(UsersUrl("?role=auditors"), Ct))!;
-        UserPageResponse searched = (await admin.GetFromJsonAsync<UserPageResponse>(UsersUrl("?role=Auditors&search=bob"), Ct))!;
-        UserPageResponse paged = (await admin.GetFromJsonAsync<UserPageResponse>(UsersUrl("?role=Auditors&sort=email&dir=asc&pageSize=1&page=2"), Ct))!;
-        UserPageResponse superAdmins = (await admin.GetFromJsonAsync<UserPageResponse>(UsersUrl("?role=super-admin"), Ct))!;
-        UserPageResponse unknown = (await admin.GetFromJsonAsync<UserPageResponse>(UsersUrl("?role=no-such-role"), Ct))!;
-        UserPageResponse blank = (await admin.GetFromJsonAsync<UserPageResponse>(UsersUrl("?role="), Ct))!;
+        AdminPagedResult<UserResponse> all = (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(UsersUrl("?sort=email&dir=asc"), Ct))!;
+        AdminPagedResult<UserResponse> filtered = (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(UsersUrl("?role=Auditors&sort=email&dir=asc"), Ct))!;
+        AdminPagedResult<UserResponse> caseInsensitive = (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(UsersUrl("?role=auditors"), Ct))!;
+        AdminPagedResult<UserResponse> searched = (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(UsersUrl("?role=Auditors&search=bob"), Ct))!;
+        AdminPagedResult<UserResponse> paged = (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(UsersUrl("?role=Auditors&sort=email&dir=asc&pageSize=1&page=2"), Ct))!;
+        AdminPagedResult<UserResponse> superAdmins = (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(UsersUrl("?role=super-admin"), Ct))!;
+        AdminPagedResult<UserResponse> unknown = (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(UsersUrl("?role=no-such-role"), Ct))!;
+        AdminPagedResult<UserResponse> blank = (await admin.GetFromJsonAsync<AdminPagedResult<UserResponse>>(UsersUrl("?role="), Ct))!;
 
         all.TotalCount.Should().Be(4);
         filtered.Items.Select(u => u.Email).Should().Equal("alice@example.test", "bob@example.test");
