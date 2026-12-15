@@ -75,7 +75,7 @@ internal sealed class ProfileFieldStore(ProfileDbContext db, IAdminManifest mani
             f.Order);
     }
 
-    /// <summary>Gets the values of the declared fields (all, or only <paramref name="onlyKeys"/>); rows of undeclared keys are ignored.</summary>
+    /// <summary>Gets the values of the declared fields (all, or only <paramref name="only"/>); rows of undeclared keys are ignored.</summary>
     public async Task<Dictionary<string, object?>> GetAsync(Guid userId, IReadOnlyCollection<ProfileFieldDefinition>? only, CancellationToken cancellationToken)
     {
         IReadOnlyCollection<ProfileFieldDefinition> fields = only ?? Fields;

@@ -32,7 +32,7 @@ public sealed class UserLookupTests(PostgresFixture postgres)
         factory.CreateClient().Dispose();
         Guid worker = await CreateUserAsync(factory, "walter@example.test", "Walter Worker", ["admin.access", "users.read"]);
         await CreateUserAsync(factory, "plain@example.test", "Paula Plain", ["admin.access"]);
-        await CreateUserAsync(factory, "gone@example.test", "Gina Gone", ["users.read"], disabled: true);
+        Guid gone = await CreateUserAsync(factory, "gone@example.test", "Gina Gone", ["users.read"], disabled: true);
         using HttpClient client = await SignInAsync(factory, "plain@example.test");
 
         Item[] everybody = (await client.GetFromJsonAsync<Item[]>(Lookup(), Ct))!;
@@ -47,6 +47,10 @@ public sealed class UserLookupTests(PostgresFixture postgres)
         (await client.GetFromJsonAsync<Item[]>(Lookup("?take=1"), Ct))!.Should().ContainSingle();
         (await client.GetFromJsonAsync<Item[]>(Lookup("?search=%25"), Ct))!.Should().BeEmpty();
         (await client.GetFromJsonAsync<Item[]>(Lookup("?permission=no.such"), Ct))!.Should().BeEmpty();
+
+        // By id: whoever is already chosen, even when disabled since.
+        (await client.GetFromJsonAsync<Item[]>(Lookup($"?id={gone}"), Ct))!.Should().Equal(new Item(gone, "Gina Gone", "gone@example.test"));
+        (await client.GetFromJsonAsync<Item[]>(Lookup($"?id={Guid.NewGuid()}"), Ct))!.Should().BeEmpty();
     }
 
     [Fact]

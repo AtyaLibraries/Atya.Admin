@@ -5,6 +5,8 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>$(MSBuildProjectName)</PackageId>
+    <!-- Ships the XML docs, so IntelliSense explains the API; a public member without them fails the build (CS1591). -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>admin;aspnetcore;identity;postgresql</PackageTags>
     <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>

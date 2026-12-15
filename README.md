@@ -604,7 +604,7 @@ Modules read users through `IAdminUsers` (`Atya.Admin.Identity`, scoped):
 | `HasPermissionAsync(id, permission)` | Whether the user holds it through their roles (disabled or not) |
 | `SearchAsync(search, take, permission, enabledOnly)` | For a picker: at most 50, by name or email, enabled users unless you say otherwise, optionally only holders of a permission |
 
-The same search is an endpoint for the admin UI: `GET /api/admin/users/lookup?search=&permission=&take=` answers `[{ "id", "displayName", "email" }]` with enabled users only (`take` 20 by default, at most 50). It is part of the core, so it works without the Users module, and **every signed-in administrator may call it**: anyone with `admin.access` can see the names and addresses of the other users.
+The same search is an endpoint for the admin UI: `GET /api/admin/users/lookup?search=&permission=&take=` answers `[{ "id", "displayName", "email" }]` with enabled users only (`take` 20 by default, at most 50). `?id={userId}` answers that one user, or `[]`, also when disabled, so a form can show who is already chosen. It is part of the core, so it works without the Users module, and **every signed-in administrator may call it**: anyone with `admin.access` can see the names and addresses of the other users.
 
 ## Links to admin pages
 

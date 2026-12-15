@@ -56,6 +56,15 @@ try {
         Write-Host "Packing $project $packageVersion"
         dotnet pack "src/$project/$project.csproj" -c Release -p:Version=$packageVersion --output $OutputDir | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "dotnet pack failed for $project." }
+
+        # The XML documentation must ship, or IntelliSense explains nothing (Atya.Admin.Ui has no assembly).
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $nupkg = Join-Path $OutputDir "$project.$packageVersion.nupkg"
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($nupkg)
+        try {
+            if ($project -ne 'Atya.Admin.Ui' -and -not ($zip.Entries | Where-Object { $_.FullName -like "lib/*/$project.xml" })) { throw "$project.$packageVersion.nupkg has no $project.xml." }
+        }
+        finally { $zip.Dispose() }
     }
 }
 finally { Pop-Location }
