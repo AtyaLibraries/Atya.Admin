@@ -1,4 +1,4 @@
-using System.Security.Claims;
+using Atya.Admin;
 using Atya.Admin.Audit;
 using Atya.Admin.Authorization;
 using Atya.Admin.Identity;
@@ -17,35 +17,26 @@ internal static class CommentEndpoints
     }
 
     private static async Task<IResult> ListAsync(
-        Guid id, HelpDeskDbContext db, UserDirectory directory, CancellationToken cancellationToken,
-        int? page = null, int? pageSize = null)
+        Guid id, AdminListQuery list, HelpDeskDbContext db, IAdminUsers users, CancellationToken cancellationToken)
     {
         if (!await db.Tickets.AnyAsync(t => t.Id == id, cancellationToken))
         {
             return Results.NotFound();
         }
 
-        (int pageNumber, int size) = Paged.Clamp(page, pageSize);
-        IQueryable<TicketComment> query = db.Comments.AsNoTracking().Where(c => c.TicketId == id);
-        int total = await query.CountAsync(cancellationToken);
-        List<TicketComment> comments = await query
+        AdminPagedResult<TicketComment> page = await db.Comments.AsNoTracking()
+            .Where(c => c.TicketId == id)
             .OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id)
-            .Skip((pageNumber - 1) * size).Take(size)
-            .ToListAsync(cancellationToken);
-        IReadOnlyDictionary<Guid, AdminUser> users =
-            await directory.FindAsync(comments.Select(c => c.AuthorId), cancellationToken);
+            .ToPagedResultAsync(list, cancellationToken);
+        IReadOnlyDictionary<Guid, string> names =
+            await users.GetDisplayNamesAsync(page.Items.Select(c => c.AuthorId), cancellationToken);
 
-        CommentRow[] items =
-        [
-            .. comments.Select(c => new CommentRow(
-                c.Id, c.AuthorId, users.TryGetValue(c.AuthorId, out AdminUser? author) ? UserDirectory.NameOf(author) : null,
-                c.CreatedAt, c.Body)),
-        ];
-        return Results.Ok(Paged.Of(items, pageNumber, size, total));
+        return Results.Ok(page.Map(c => new CommentRow(
+            c.Id, c.AuthorId, names.TryGetValue(c.AuthorId, out string? name) ? name : null, c.CreatedAt, c.Body)));
     }
 
     private static async Task<IResult> AddAsync(
-        Guid id, CommentInput input, HelpDeskDbContext db, UserDirectory directory, ClaimsPrincipal principal,
+        Guid id, CommentInput input, HelpDeskDbContext db, IAdminUsers users,
         IAdminAuditContext audit, TimeProvider time, CancellationToken cancellationToken)
     {
         Ticket? ticket = await db.Tickets.SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
@@ -66,7 +57,7 @@ internal static class CommentEndpoints
         {
             Id = Guid.CreateVersion7(),
             TicketId = id,
-            AuthorId = directory.CurrentUserId(principal),
+            AuthorId = users.CurrentUserId ?? throw new InvalidOperationException("No signed-in user."),
             Body = body,
             CreatedAt = now,
         });

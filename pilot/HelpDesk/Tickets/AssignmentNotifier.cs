@@ -2,30 +2,24 @@ using Atya.Admin;
 using Atya.Admin.Email;
 using Atya.Admin.Identity;
 using HelpDesk.Data;
-using Microsoft.Extensions.Options;
 
 namespace HelpDesk.Tickets;
 
-internal sealed class AssignmentNotifier(IAdminEmailSender sender, IOptions<AdminOptions> options)
+internal sealed class AssignmentNotifier(IAdminEmailSender sender, IAdminLinks links)
 {
-    public async Task NotifyAsync(Ticket ticket, AdminUser assignee, HttpRequest request, CancellationToken cancellationToken)
+    public async Task NotifyAsync(Ticket ticket, AdminUserInfo assignee, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrEmpty(assignee.Email))
+        if (assignee.Email is not { Length: > 0 } address)
         {
             return;
         }
 
-        // As the platform's own emails do: the configured address, or else the one of the request.
-        string baseUrl = string.IsNullOrWhiteSpace(options.Value.PublicBaseUrl)
-            ? $"{request.Scheme}://{request.Host}{request.PathBase}"
-            : options.Value.PublicBaseUrl.TrimEnd('/');
-
         await sender.SendAsync(
-            new AdminEmail(HelpDeskModule.AssignedTemplate, assignee.Email, UserDirectory.NameOf(assignee), new Dictionary<string, string>
+            new AdminEmail(HelpDeskModule.AssignedTemplate, address, assignee.DisplayName, new Dictionary<string, string>
             {
                 ["ticketNumber"] = TicketEndpoints.Reference(ticket),
                 ["title"] = ticket.Title,
-                ["link"] = $"{baseUrl}{AdminEndpointRouteBuilderExtensions.UiPath}/tickets/{ticket.Id}",
+                ["link"] = links.Page($"/tickets/{ticket.Id}"),
             }),
             cancellationToken);
     }

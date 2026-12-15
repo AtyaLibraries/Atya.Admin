@@ -20,10 +20,7 @@ public sealed class HelpDeskModule : IAdminModule
 
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddDbContext<HelpDeskDbContext>((provider, options) =>
-            AdminDatabase.Configure(options, provider, HelpDeskDbContext.Schema));
-        services.AddSingleton<IAdminModuleDatabase, HelpDeskDatabase>();
-        services.AddScoped<UserDirectory>();
+        services.AddAdminModuleDatabase<HelpDeskDbContext>(HelpDeskDbContext.Schema);
         services.AddScoped<AssignmentNotifier>();
         services.AddSingleton(TimeProvider.System);
     }

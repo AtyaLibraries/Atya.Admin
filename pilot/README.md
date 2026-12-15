@@ -54,17 +54,14 @@ Follow [`docs/deployment.md`](../docs/deployment.md). Two things are specific he
 
 ### Database scripts
 
-The guide's `scripts/migrations-sql.ps1` belongs to the platform repository. From the app itself, `dotnet ef` writes the same scripts, one per schema. It starts the app's host to find the platform's contexts, so give it any connection string (nothing is read or changed):
+The app writes its own scripts, one per schema (`identity`, `profile`, `settings`, `audit`, `email` and `helpdesk`), without a database:
 
 ```powershell
-$env:ConnectionStrings__Admin = 'Host=localhost;Database=unused;Username=unused'
+dotnet publish HelpDesk -c Release -o publish
+dotnet publish/HelpDesk.dll atya-admin sql --output ./sql
 ```
 
-```powershell
-foreach ($context in 'AdminIdentity', 'Settings', 'Audit', 'Email', 'Profile', 'HelpDesk') { dotnet ef migrations script --idempotent --project HelpDesk --context "${context}DbContext" --output "sql/$context.sql" }
-```
-
-Apply `AdminIdentity.sql` first, as the database owner. The files are UTF-8 with a byte order mark; with `psql` on Windows set `PGCLIENTENCODING=UTF8`. Add `helpdesk` to every schema list in the guide's *User rights* grants.
+Apply `identity.sql` first, as the database owner. Add `helpdesk` to every schema list in the guide's *User rights* grants.
 
 ### Image
 

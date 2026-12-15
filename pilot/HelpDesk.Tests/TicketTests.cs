@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Atya.Admin;
 using Atya.Admin.Audit;
 using Atya.Admin.Email;
 using Atya.Admin.Settings;
@@ -63,9 +64,13 @@ public sealed class TicketTests(HelpDeskApp app)
         Assert.Equal([$"{mark} low", $"{mark} resolved", $"{mark} urgent"],
             await worker.Client.TitlesAsync($"{search}&sort=priority&dir=asc"));
 
-        string reference = $"HD-{(await worker.Client.TicketAsync(low)).GetProperty("number").GetInt32()}";
-        JsonElement found = await worker.Client.GetJsonAsync($"{TicketsUrl}?search={reference}");
-        Assert.Contains(found.GetProperty("items").EnumerateArray(), t => t.GetProperty("reference").GetString() == reference);
+        int number = (await worker.Client.TicketAsync(low)).GetProperty("number").GetInt32();
+        foreach (string term in new[] { $"HD-{number}", number.ToString(System.Globalization.CultureInfo.InvariantCulture) })
+        {
+            JsonElement found = await worker.Client.GetJsonAsync($"{TicketsUrl}?search={term}");
+            Assert.Contains(found.GetProperty("items").EnumerateArray(), t => t.GetProperty("number").GetInt32() == number);
+        }
+
         Assert.Equal(1, (await worker.Client.GetJsonAsync($"{TicketsUrl}?{search}&pageSize=1&page=2")).GetProperty("items").GetArrayLength());
     }
 
@@ -107,6 +112,7 @@ public sealed class TicketTests(HelpDeskApp app)
         TestUser reader = await app.CreateUserAsync(Read);
         TestUser worker = await app.CreateUserAsync(Read, Work);
         TestUser manager = await app.CreateUserAsync(Read, Work, Manage);
+        TestUser colleague = await app.CreateUserAsync(Read, Work);
         Guid id = await worker.Client.CreateTicketAsync("Permissions");
 
         using HttpResponseMessage list = await nobody.Client.GetAsync(new Uri(TicketsUrl, UriKind.Relative), Cancel);
@@ -123,12 +129,12 @@ public sealed class TicketTests(HelpDeskApp app)
         Assert.Equal(HttpStatusCode.Forbidden, edit.StatusCode);
 
         Assert.Equal(HttpStatusCode.Forbidden, await worker.Client.ActAsync(id, "close"));
-        using HttpResponseMessage others = await worker.Client.EditAsync(id, "Permissions", manager.Email);
+        using HttpResponseMessage others = await worker.Client.EditAsync(id, "Permissions", manager.Id);
         Assert.Equal(HttpStatusCode.Forbidden, others.StatusCode);
-        using HttpResponseMessage own = await worker.Client.EditAsync(id, "Permissions", worker.Email);
+        using HttpResponseMessage own = await worker.Client.EditAsync(id, "Permissions", worker.Id);
         Assert.Equal(HttpStatusCode.NoContent, own.StatusCode);
 
-        using HttpResponseMessage byManager = await manager.Client.EditAsync(id, "Permissions", reader.Email);
+        using HttpResponseMessage byManager = await manager.Client.EditAsync(id, "Permissions", colleague.Id);
         Assert.Equal(HttpStatusCode.NoContent, byManager.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, await manager.Client.ActAsync(id, "close"));
     }
@@ -140,7 +146,7 @@ public sealed class TicketTests(HelpDeskApp app)
         TestUser colleague = await app.CreateUserAsync(Read, Work);
         Guid id = await manager.Client.CreateTicketAsync("Broken chair");
 
-        using HttpResponseMessage response = await manager.Client.EditAsync(id, "Broken chair", colleague.Email);
+        using HttpResponseMessage response = await manager.Client.EditAsync(id, "Broken chair", colleague.Id);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
 
         AdminEmail email = Assert.Single(app.Emails.To(colleague.Email));
@@ -151,7 +157,7 @@ public sealed class TicketTests(HelpDeskApp app)
         Assert.Equal($"{HelpDeskApp.PublicBaseUrl}/admin/tickets/{id}", email.Values["link"]);
 
         // Saving again without a change of assignee sends nothing more.
-        using HttpResponseMessage again = await manager.Client.EditAsync(id, "Broken chair", colleague.Email);
+        using HttpResponseMessage again = await manager.Client.EditAsync(id, "Broken chair", colleague.Id);
         Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
         Assert.Single(app.Emails.To(colleague.Email));
     }
@@ -164,23 +170,61 @@ public sealed class TicketTests(HelpDeskApp app)
         Guid byForm = await worker.Client.CreateTicketAsync("Mine by form");
 
         Assert.Equal(HttpStatusCode.NoContent, await worker.Client.ActAsync(byButton, "assign-to-me"));
-        using HttpResponseMessage response = await worker.Client.EditAsync(byForm, "Mine by form", worker.Email);
+        using HttpResponseMessage response = await worker.Client.EditAsync(byForm, "Mine by form", worker.Id);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
 
         Assert.Empty(app.Emails.To(worker.Email));
     }
 
     [Fact]
-    public async Task An_unknown_assignee_email_marks_the_field()
+    public async Task An_assignee_who_cannot_work_on_tickets_marks_the_field()
     {
         using HttpClient admin = await app.SignInAsAdminAsync();
-        Guid id = await admin.CreateTicketAsync("Unknown");
+        TestUser reader = await app.CreateUserAsync(Read);
+        TestUser disabled = await app.CreateUserAsync(Read, Work);
+        Guid id = await admin.CreateTicketAsync("Wrong assignee");
+        using HttpResponseMessage disable = await admin.PostAsync(new Uri($"/api/admin/users/{disabled.Id}/disable", UriKind.Relative), null, Cancel);
+        Assert.True(disable.IsSuccessStatusCode, await disable.Content.ReadAsStringAsync(Cancel));
 
-        using HttpResponseMessage response = await admin.EditAsync(id, "Unknown", "nobody@helpdesk.test");
+        foreach (Guid assignee in new[] { Guid.NewGuid(), reader.Id, disabled.Id })
+        {
+            using HttpResponseMessage response = await admin.EditAsync(id, "Wrong assignee", assignee);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            JsonElement problem = await response.Content.ReadFromJsonAsync<JsonElement>(Cancel);
+            Assert.True(problem.GetProperty("errors").TryGetProperty("assigneeId", out _));
+        }
+    }
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        JsonElement problem = await response.Content.ReadFromJsonAsync<JsonElement>(Cancel);
-        Assert.True(problem.GetProperty("errors").TryGetProperty("assigneeEmail", out _));
+    [Fact]
+    public async Task The_user_picker_offers_only_active_users_who_can_work()
+    {
+        TestUser worker = await app.CreateUserAsync(Read, Work);
+        TestUser reader = await app.CreateUserAsync(Read);
+        using HttpClient admin = await app.SignInAsAdminAsync();
+
+        string Ids(JsonElement users) => string.Join(',', users.EnumerateArray().Select(u => u.GetProperty("id").GetGuid()));
+        Assert.Contains(worker.Id.ToString(), Ids(await admin.GetJsonAsync($"/api/admin/users/lookup?search={worker.Email}&permission=helpdesk.work")));
+        Assert.DoesNotContain(reader.Id.ToString(), Ids(await admin.GetJsonAsync($"/api/admin/users/lookup?search={reader.Email}&permission=helpdesk.work")));
+        Assert.Contains(reader.Id.ToString(), Ids(await admin.GetJsonAsync($"/api/admin/users/lookup?search={reader.Email}")));
+    }
+
+    [Fact]
+    public async Task The_detail_says_which_buttons_to_show()
+    {
+        using HttpClient admin = await app.SignInAsAdminAsync();
+        Guid id = await admin.CreateTicketAsync("Buttons");
+
+        Assert.Equal((true, true, false, true), Flags(await admin.TicketAsync(id)));
+        Assert.Equal(HttpStatusCode.NoContent, await admin.ActAsync(id, "assign-to-me"));
+        Assert.Equal((false, true, false, true), Flags(await admin.TicketAsync(id)));
+        Assert.Equal(HttpStatusCode.NoContent, await admin.ActAsync(id, "resolve"));
+        Assert.Equal((false, false, true, true), Flags(await admin.TicketAsync(id)));
+        Assert.Equal(HttpStatusCode.NoContent, await admin.ActAsync(id, "close"));
+        Assert.Equal((false, false, true, false), Flags(await admin.TicketAsync(id)));
+
+        static (bool, bool, bool, bool) Flags(JsonElement t) =>
+            (t.GetProperty("canAssignToMe").GetBoolean(), t.GetProperty("canResolve").GetBoolean(),
+             t.GetProperty("canReopen").GetBoolean(), t.GetProperty("canClose").GetBoolean());
     }
 
     [Fact]
@@ -192,7 +236,7 @@ public sealed class TicketTests(HelpDeskApp app)
         using HttpClient admin = await app.SignInAsAdminAsync(host);
         Guid id = await admin.CreateTicketAsync("Real sender");
 
-        using HttpResponseMessage response = await admin.EditAsync(id, "Real sender", colleague.Email);
+        using HttpResponseMessage response = await admin.EditAsync(id, "Real sender", colleague.Id);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
 
         JsonElement deliveries = await admin.GetJsonAsync(
@@ -231,7 +275,7 @@ public sealed class TicketTests(HelpDeskApp app)
         await admin.RefusedAsync(id, "close");
         string reference = $"HD-{(await admin.TicketAsync(id)).GetProperty("number").GetInt32()}";
 
-        AuditPageResponse log = (await admin.GetFromJsonAsync<AuditPageResponse>("/api/admin/audit?pageSize=100", Cancel))!;
+        AdminPagedResult<AuditEntryResponse> log = (await admin.GetFromJsonAsync<AdminPagedResult<AuditEntryResponse>>("/api/admin/audit?pageSize=100", Cancel))!;
         AuditEntryResponse[] entries = [.. log.Items.Where(e => e.TargetId == id.ToString()).OrderBy(e => e.Id)];
 
         Assert.Equal(

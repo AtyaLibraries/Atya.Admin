@@ -38,8 +38,8 @@ internal static class Api
         return (await response.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("detail").GetString()!;
     }
 
-    public static Task<HttpResponseMessage> EditAsync(this HttpClient client, Guid id, string title, string? assigneeEmail) =>
-        client.PutAsJsonAsync($"{TicketsUrl}/{id}", new { title, description = "Text", priority = "normal", assigneeEmail }, Cancel);
+    public static Task<HttpResponseMessage> EditAsync(this HttpClient client, Guid id, string title, Guid? assigneeId) =>
+        client.PutAsJsonAsync($"{TicketsUrl}/{id}", new { title, description = "Text", priority = "normal", assigneeId }, Cancel);
 
     public static async Task<HttpStatusCode> CommentAsync(this HttpClient client, Guid id, string body)
     {
