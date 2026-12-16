@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>Atya.Admin.Access</RootNamespace>
     <Description>Access module of the Atya Admin platform: roles, the permission matrix and assigning roles to users, with anti-escalation rules.</Description>
+    <PackageTags>admin;aspnetcore;identity;roles;permissions;admin-panel</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

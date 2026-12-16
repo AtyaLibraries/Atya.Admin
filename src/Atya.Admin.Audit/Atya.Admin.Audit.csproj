@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>Atya.Admin.Audit</RootNamespace>
     <Description>Audit module of the Atya Admin platform: an append-only log of every admin write, the Audit log page API and retention. Owns the audit database schema.</Description>
+    <PackageTags>admin;aspnetcore;audit;postgresql;admin-panel</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

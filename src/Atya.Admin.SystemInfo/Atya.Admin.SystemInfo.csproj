@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>Atya.Admin.SystemInfo</RootNamespace>
     <Description>System module of the Atya Admin platform: platform version, runtime and installed modules.</Description>
+    <PackageTags>admin;aspnetcore;diagnostics;admin-panel</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

@@ -8,14 +8,44 @@
     <!-- Ships the XML docs, so IntelliSense explains the API; a public member without them fails the build (CS1591). -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
     <PackageTags>admin;aspnetcore;identity;postgresql</PackageTags>
     <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
+    <PackageReleaseNotes>https://github.com/AtyaLibraries/Atya.Admin/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Copyright>Copyright (c) 2026 Atya Libraries</Copyright>
   </PropertyGroup>
 
+  <!--
+    One version for all eight packages. The release publisher passes the tag version as the Version property, which wins over this
+    default; scripts/pack-local.ps1 passes 0.0.0-local.N. Change the default only when preparing a release.
+  -->
+  <PropertyGroup>
+    <Version Condition="'$(Version)' == ''">0.1.0-preview.1</Version>
+  </PropertyGroup>
+
+  <!--
+    Symbols and SourceLink, as in the fleet's Atya.Build.Sdk: a portable PDB in a .snupkg whose SourceLink maps to the
+    exact commit (the SDK's built-in Microsoft.SourceLink.GitHub reads the git remote and HEAD; the repository URL and
+    commit also go into the nuspec). The publisher rejects a package without them.
+  -->
+  <PropertyGroup>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <DebugType>portable</DebugType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+  </PropertyGroup>
+
+  <!-- The publisher restores in locked mode, so every package project keeps a committed packages.lock.json. -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
   <ItemGroup>
-    <None Include="$(MSBuildThisFileDirectory)../README.md" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="$(MSBuildProjectDirectory)/README.md" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)icon.png" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../LICENSE" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>
 </Project>

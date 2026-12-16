@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "sync-tokens": "node scripts/sync-tokens.mjs",
+    "notices": "node scripts/third-party-notices.mjs",
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
