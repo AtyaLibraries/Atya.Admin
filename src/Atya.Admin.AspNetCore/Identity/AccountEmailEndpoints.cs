@@ -183,7 +183,7 @@ internal static class AccountEmailEndpoints
         if (user is null
             || user.EmailConfirmed
             || string.IsNullOrEmpty(request.Token)
-            || !await users.VerifyUserTokenAsync(user, EmailConfirmationTokenProvider.Name, AdminTokenPurposes.EmailConfirmation(user), request.Token).ConfigureAwait(false))
+            || !await users.VerifyUserTokenAsync(user, EmailConfirmationTokenProvider.ProviderName, AdminTokenPurposes.EmailConfirmation(user), request.Token).ConfigureAwait(false))
         {
             return Invalid(InvalidLink);
         }
@@ -237,7 +237,7 @@ internal static class AccountEmailEndpoints
             || user.PasswordHash is not null
             || IsDisabled(user)
             || string.IsNullOrEmpty(token)
-            || !await users.VerifyUserTokenAsync(user, InvitationTokenProvider.Name, AdminTokenPurposes.Invitation, token).ConfigureAwait(false))
+            || !await users.VerifyUserTokenAsync(user, InvitationTokenProvider.ProviderName, AdminTokenPurposes.Invitation, token).ConfigureAwait(false))
         {
             return null;
         }

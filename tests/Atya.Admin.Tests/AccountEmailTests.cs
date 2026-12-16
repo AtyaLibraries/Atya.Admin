@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Atya.Admin.Tests;
 
@@ -280,36 +281,33 @@ public sealed class AccountEmailTests(PostgresFixture postgres)
 
     // ---- lifetimes ---------------------------------------------------------------------------------------------------
 
+    // Identity's token provider reads the system clock, so expiry is tested with a lifetime that has already passed;
+    // LinkTokenProviderTests covers the providers themselves.
     [Fact]
-    public async Task Each_kind_of_link_has_its_own_lifetime_counted_by_the_time_provider()
+    public async Task An_expired_link_of_each_kind_is_refused()
     {
-        await using DemoHostFactory factory = await CreateHostAsync();
+        await using DemoHostFactory factory = await CreateHostAsync(configure: services =>
+        {
+            services.PostConfigure<InvitationTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromMinutes(-1));
+            services.PostConfigure<PasswordResetTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromMinutes(-1));
+            services.PostConfigure<EmailConfirmationTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromMinutes(-1));
+        });
         Guid unconfirmed = await CreateUserAsync(factory, "unconfirmed@example.test", "Unconfirmed", emailConfirmed: false);
         using HttpClient admin = await SignInAsync(factory, AdminEmail);
         using HttpClient anonymous = NewClient(factory);
         await admin.PostAsJsonAsync(Api("/users/invite"), new InviteUserRequest("newbie@example.test", "Newbie Person", null), Ct);
         await admin.PostAsync(Api($"/users/{unconfirmed}/email/send-verification"), content: null, Ct);
-        await anonymous.PostAsJsonAsync(Api("/auth/password/forgot"), new ForgotPasswordRequest("admin@example.test"), Ct);
+        await anonymous.PostAsJsonAsync(Api("/auth/password/forgot"), new ForgotPasswordRequest(AdminEmail), Ct);
         (string inviteId, string inviteToken) = CapturingEmailSender.Link(sender.Of("admin.invitation").Single());
         (string verifyId, string verifyToken) = CapturingEmailSender.Link(sender.Of("admin.email-verification").Single());
         (string resetId, string resetToken) = CapturingEmailSender.Link(sender.Of("admin.password-reset").Single());
 
-        clock.Advance(TimeSpan.FromMinutes(59));
-        (await anonymous.PostAsJsonAsync(Api("/auth/invitation/check"), new InvitationCheckRequest(inviteId, inviteToken), Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
-
-        clock.Advance(TimeSpan.FromMinutes(2)); // 61 minutes: the reset link (60 minutes) is gone, the others live
         HttpResponseMessage expiredReset = await anonymous.PostAsJsonAsync(Api("/auth/password/reset"), new ResetPasswordWithTokenRequest(resetId, resetToken, NewPassword), Ct);
         expiredReset.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await DetailAsync(expiredReset)).Should().Be(InvalidLink);
-        (await anonymous.PostAsJsonAsync(Api("/auth/invitation/check"), new InvitationCheckRequest(inviteId, inviteToken), Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
-
-        clock.Advance(TimeSpan.FromHours(24)); // 25 hours: the verification link (24 hours) is gone, the invitation (72 hours) lives
         HttpResponseMessage expiredVerify = await anonymous.PostAsJsonAsync(Api("/auth/email/confirm"), new ConfirmEmailRequest(verifyId, verifyToken), Ct);
         expiredVerify.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await DetailAsync(expiredVerify)).Should().Be(InvalidLink);
-        (await anonymous.PostAsJsonAsync(Api("/auth/invitation/check"), new InvitationCheckRequest(inviteId, inviteToken), Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
-
-        clock.Advance(TimeSpan.FromHours(48)); // 73 hours
         HttpResponseMessage expiredInvite = await anonymous.PostAsJsonAsync(Api("/auth/invitation/accept"), new AcceptInvitationRequest(inviteId, inviteToken, "sunrise-over-the-hills-42"), Ct);
         expiredInvite.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await DetailAsync(expiredInvite)).Should().Be(InvalidInvitation);
@@ -323,17 +321,10 @@ public sealed class AccountEmailTests(PostgresFixture postgres)
             ["Admin:Security:InvitationLifetimeHours"] = "1",
             ["Admin:Security:PasswordResetLifetimeMinutes"] = "180",
         });
-        using HttpClient admin = await SignInAsync(factory, AdminEmail);
-        using HttpClient anonymous = NewClient(factory);
-        await admin.PostAsJsonAsync(Api("/users/invite"), new InviteUserRequest("newbie@example.test", "Newbie Person", null), Ct);
-        await anonymous.PostAsJsonAsync(Api("/auth/password/forgot"), new ForgotPasswordRequest(AdminEmail), Ct);
-        (string inviteId, string inviteToken) = CapturingEmailSender.Link(sender.Of("admin.invitation").Single());
-        (string resetId, string resetToken) = CapturingEmailSender.Link(sender.Of("admin.password-reset").Single());
 
-        clock.Advance(TimeSpan.FromMinutes(90));
-
-        (await anonymous.PostAsJsonAsync(Api("/auth/invitation/check"), new InvitationCheckRequest(inviteId, inviteToken), Ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await anonymous.PostAsJsonAsync(Api("/auth/password/reset"), new ResetPasswordWithTokenRequest(resetId, resetToken, NewPassword), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        factory.Services.GetRequiredService<IOptions<InvitationTokenProviderOptions>>().Value.TokenLifespan.Should().Be(TimeSpan.FromHours(1));
+        factory.Services.GetRequiredService<IOptions<PasswordResetTokenProviderOptions>>().Value.TokenLifespan.Should().Be(TimeSpan.FromMinutes(180));
+        factory.Services.GetRequiredService<IOptions<EmailConfirmationTokenProviderOptions>>().Value.TokenLifespan.Should().Be(TimeSpan.FromHours(24));
     }
 
     [Fact]
