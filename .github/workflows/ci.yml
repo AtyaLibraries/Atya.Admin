@@ -41,6 +41,10 @@ jobs:
       - name: Restore
         run: dotnet restore Atya.Admin.slnx
 
+      # The release publisher restores in locked mode; a changed dependency must come with its updated lock file.
+      - name: Lock files are current
+        run: git diff --exit-code -- "**/packages.lock.json"
+
       - name: Build
         run: dotnet build Atya.Admin.slnx -c Release --no-restore
 
@@ -177,3 +181,39 @@ jobs:
       # The context is pilot/: the folder that holds the app and its nuget.config (docs/deployment.md, "Containers").
       - name: Build the pilot image
         run: docker build -f pilot/HelpDesk/Dockerfile -t helpdesk pilot
+
+  # Packs each of the eight packages the way the release publisher does (clean clone, locked restore, Release build, pack,
+  # CI=true) and checks the result: README, MIT licence, icon, XML docs, third-party notices, the UI inside Atya.Admin.Ui,
+  # and a .snupkg with a portable PDB whose SourceLink points at the commit. See scripts/publisher-dry-run.ps1.
+  release-pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/admin/package-lock.json
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # The licence texts in Atya.Admin.Ui come from frontend/admin/package-lock.json; they must not drift from it.
+      - name: Third-party notices are current
+        working-directory: frontend/admin
+        run: |
+          npm ci --ignore-scripts
+          npm run notices -- --check
+
+      - name: Pack all eight packages like the publisher
+        shell: pwsh
+        run: |
+          foreach ($package in 'AspNetCore', 'Ui', 'Users', 'Access', 'Settings', 'Audit', 'Email', 'SystemInfo') {
+            ./scripts/publisher-dry-run.ps1 -Package "Atya.Admin.$package" | Out-Null
+            if (-not $?) { throw "The release build of Atya.Admin.$package failed." }
+          }

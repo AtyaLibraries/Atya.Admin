@@ -2,7 +2,7 @@
 
 A modular admin platform for new ASP.NET Core 10 applications: React admin UI (Arcline design system), ASP.NET Core Identity login, PostgreSQL with one schema per module.
 
-> Status: **MVP complete (Steps 0–7); Steps 8 (email), 9 (active sessions), 10 (custom profile fields), 11 (dashboard and security report), 12 (pages declared in C#), 13 (production setup) and 14 (pilot app and its fixes) done. Next: Step 15 (publish packages and template).** Plan: [docs/PLAN.md](docs/PLAN.md) · Board: [Atya.Admin project](https://github.com/orgs/AtyaLibraries/projects/7)
+> Status: **MVP complete (Steps 0–7); Steps 8 (email), 9 (active sessions), 10 (custom profile fields), 11 (dashboard and security report), 12 (pages declared in C#), 13 (production setup) and 14 (pilot app and its fixes) done. Step 15 (publish packages and template) in progress.** Plan: [docs/PLAN.md](docs/PLAN.md) · Board: [Atya.Admin project](https://github.com/orgs/AtyaLibraries/projects/7)
 
 ## Repository layout
 
@@ -58,14 +58,26 @@ Requirements: .NET 10 SDK, Node 24, a PostgreSQL database. Docker is needed only
 
 Health probes: `/health`, `/health/live`, `/health/ready`. In Development, <http://localhost:5180/> shows the database status.
 
+## Install
+
+The eight packages are on [nuget.org](https://www.nuget.org/packages?q=Atya.Admin) as **prerelease** versions (`0.1.0-preview.1` is the first), so add `--prerelease` or pick the version:
+
+```powershell
+dotnet add package Atya.Admin.AspNetCore --prerelease   # the core, required
+dotnet add package Atya.Admin.Ui --prerelease           # the admin UI under /admin
+dotnet add package Atya.Admin.Users --prerelease        # and the modules you want:
+dotnet add package Atya.Admin.Access --prerelease       #   Access, Settings, Audit, Email, SystemInfo
+```
+
+Use the **same version for every `Atya.Admin.*` package** in an app. The packages have symbol packages (`.snupkg`) with SourceLink, so you can step into their source in the debugger. Each package page lists its dependencies; the other Atya packages they use (`Atya.Data.Pagination`, `Atya.Errors.Validation`, `Atya.Web.HealthChecks`) come from nuget.org too. Until a version is released, or to try a change, build the packages into a local feed (see [Packages](#packages)). Changes are in the [changelog](CHANGELOG.md).
 ## Quick start for a new project
 
-Create a new ASP.NET Core 10 web app and add the packages (all on one version; until they are on nuget.org use a local feed, see [Packages](#packages)):
+Create a new ASP.NET Core 10 web app and add the packages (all on one version; see [Install](#install)):
 
 ```powershell
 dotnet new web -n MyApp
 cd MyApp
-dotnet add package Atya.Admin.AspNetCore
+dotnet add package Atya.Admin.AspNetCore --prerelease
 dotnet add package Atya.Admin.Ui
 dotnet add package Atya.Admin.Users
 dotnet add package Atya.Admin.Access
@@ -154,7 +166,7 @@ First run: `dotnet run`, then open `/admin/` and sign in with the bootstrap admi
 
 ### Packages
 
-Eight packages: `Atya.Admin.AspNetCore` (core), `.Ui` (the built admin UI as static web assets under `/admin`), `.Users`, `.Access`, `.Settings`, `.Audit`, `.Email`, `.SystemInfo`. Build them into a local feed with:
+Eight packages (on nuget.org, see [Install](#install)): `Atya.Admin.AspNetCore` (core), `.Ui` (the built admin UI as static web assets under `/admin`), `.Users`, `.Access`, `.Settings`, `.Audit`, `.Email`, `.SystemInfo`. To build them yourself into a local feed:
 
 ```powershell
 pwsh scripts/pack-local.ps1            # version 0.0.0-local.<timestamp>
@@ -163,7 +175,50 @@ pwsh scripts/pack-local.ps1 -Version 3 # version 0.0.0-local.3
 
 NuGet keeps every package it has restored in its cache, so packing the **same version again changes nothing** in an app that already restored it. Pack a new version (the default is a new timestamp), or delete the `atya.admin.*` folders from the cache (`dotnet nuget locals global-packages --list` shows where it is).
 
-Packages land in `artifacts/packages`; add that folder as a NuGet source (`dotnet nuget add source <path> -n atya-local`). The UI ships inside `Atya.Admin.Ui`. The packages are MIT-licensed (see [LICENSE](LICENSE)).
+Packages land in `artifacts/packages`; add that folder as a NuGet source (`dotnet nuget add source <path> -n atya-local`). The UI ships inside `Atya.Admin.Ui`. The packages are MIT-licensed (see [LICENSE](LICENSE)); the bundled fonts are under the SIL Open Font License (see `src/Atya.Admin.Ui/THIRD-PARTY-NOTICES.md`).
+
+### Releasing
+
+Maintainers only. A release is **one run of the central publisher per package** (`AtyaLibraries/publisher`, `publish.yml`): it builds the package from a tag of this repository, waits for the owner's approval in the `production` environment, then pushes it to nuget.org. Pushing a tag publishes nothing. The publisher only accepts packages its policy lists, from a public repository.
+
+1. `main` is green (CI includes `release-pack`, which builds all eight packages like the publisher and checks them). The version is the default in `src/Directory.Build.props` (`Version`): change it only to start a new release, in a pull request, and update `CHANGELOG.md`. All eight packages share it.
+2. Rehearse locally, from a clean clone of what is committed (about 30 seconds each; `Atya.Admin.Ui` builds the UI with npm, so Node 24 is needed):
+
+   ```powershell
+   pwsh scripts/publisher-dry-run.ps1 -Package Atya.Admin.Ui
+   ```
+
+3. Tag the `main` commit, once per package, as `<PackageId>/v<SemVer>` (annotated, never move or delete a release tag), and push the tags:
+
+   ```powershell
+   git tag -a Atya.Admin.AspNetCore/v0.1.0-preview.1 -m "Atya.Admin.AspNetCore 0.1.0-preview.1" <commit>
+   git push origin Atya.Admin.AspNetCore/v0.1.0-preview.1
+   ```
+
+4. Publish **in dependency order**, waiting for each run to succeed and the version to show on nuget.org before starting the next: `AspNetCore`, `Ui`, `Users`, `Access`, `Settings`, `Audit`, `Email`, `SystemInfo`. The solution and project paths are the package project itself; the root `global.json` is used:
+
+   ```powershell
+   gh workflow run publish.yml --repo AtyaLibraries/publisher `
+     -f repository=AtyaLibraries/Atya.Admin -f ref=Atya.Admin.AspNetCore/v0.1.0-preview.1 `
+     -f solution=src/Atya.Admin.AspNetCore/Atya.Admin.AspNetCore.csproj -f package_project=src/Atya.Admin.AspNetCore/Atya.Admin.AspNetCore.csproj
+   ```
+
+   For the other packages replace the package id in the `ref` and in both paths (`src/<PackageId>/<PackageId>.csproj`). The `Atya.Admin.Ui` build runs `npm ci` and `npm run build` itself when `wwwroot` is missing; the publisher job has Node.
+
+| Order | Package | `solution` and `package_project` |
+|---|---|---|
+| 1 | `Atya.Admin.AspNetCore` | `src/Atya.Admin.AspNetCore/Atya.Admin.AspNetCore.csproj` |
+| 2 | `Atya.Admin.Ui` | `src/Atya.Admin.Ui/Atya.Admin.Ui.csproj` |
+| 3 | `Atya.Admin.Users` | `src/Atya.Admin.Users/Atya.Admin.Users.csproj` |
+| 4 | `Atya.Admin.Access` | `src/Atya.Admin.Access/Atya.Admin.Access.csproj` |
+| 5 | `Atya.Admin.Settings` | `src/Atya.Admin.Settings/Atya.Admin.Settings.csproj` |
+| 6 | `Atya.Admin.Audit` | `src/Atya.Admin.Audit/Atya.Admin.Audit.csproj` |
+| 7 | `Atya.Admin.Email` | `src/Atya.Admin.Email/Atya.Admin.Email.csproj` |
+| 8 | `Atya.Admin.SystemInfo` | `src/Atya.Admin.SystemInfo/Atya.Admin.SystemInfo.csproj` |
+
+`global_json` stays at its default (`global.json`). Recovery is forward only: never reuse or delete a published version or tag; fix the cause and release the next version.
+
+How the publisher's build is matched: it restores the project in locked mode (so each `src/*` project keeps a committed `packages.lock.json`; commit the updated lock file with any dependency change, CI checks it), builds `Release` with `-p:Version=<tag version>`, packs without rebuilding, and needs a `.snupkg` whose portable PDB has SourceLink to the exact commit (the SDK's built-in SourceLink plus `ContinuousIntegrationBuild` on CI). The publisher also produces the SBOM; the dry run does not.
 
 ## Production
 

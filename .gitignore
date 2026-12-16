@@ -496,3 +496,7 @@ src/Atya.Admin.Ui/wwwroot/
 
 # Build outputs of scripts/ (SQL migration scripts, local NuGet packages)
 artifacts/
+
+# Claude Code local files
+.claude/settings.local.json
+.claude/worktrees/

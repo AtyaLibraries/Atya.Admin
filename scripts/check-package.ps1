@@ -71,7 +71,7 @@ try {
     # Dependencies on sibling packages carry the same version.
     foreach ($dep in $nuspec.SelectNodes('//n:dependency', $ns)) {
         if ($siblings -contains $dep.GetAttribute('id')) {
-            Assert-That ($dep.GetAttribute('version') -like "[[]$version,*") "dependency $($dep.GetAttribute('id')) is '$($dep.GetAttribute('version'))', expected a range starting at $version."
+            Assert-That ($dep.GetAttribute('version') -in $version, "[$version, )") "dependency $($dep.GetAttribute('id')) is '$($dep.GetAttribute('version'))', expected a minimum of $version."
         }
     }
 
