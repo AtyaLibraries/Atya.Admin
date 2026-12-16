@@ -30,13 +30,13 @@ for (const [path, info] of Object.entries(lock.packages)) {
 }
 packages.sort((a, b) => a.name.localeCompare(b.name));
 
-const fonts = ["@fontsource/chakra-petch", "@fontsource/jetbrains-mono"];
+const fonts = ["@fontsource/ibm-plex-sans", "@fontsource/jetbrains-mono"];
 const fontFile = (name) => name.replace("@fontsource/", "OFL-") + ".txt";
 
 const out = [];
 out.push("# Third-party notices", "");
 out.push("`Atya.Admin.Ui` bundles the admin UI built from `frontend/admin`. The bundle contains the open source components below. Their licence texts follow.", "");
-out.push("The fonts **Chakra Petch** and **JetBrains Mono** (npm packages `@fontsource/chakra-petch` and `@fontsource/jetbrains-mono`) are licensed under the **SIL Open Font License 1.1**. The full texts, with the copyright lines of the font authors, are in the `licenses` folder of this package.", "");
+out.push("The fonts **IBM Plex Sans** and **JetBrains Mono** (npm packages `@fontsource/ibm-plex-sans` and `@fontsource/jetbrains-mono`) are licensed under the **SIL Open Font License 1.1**. The full texts, with the copyright lines of the font authors, are in the `licenses` folder of this package.", "");
 out.push("## Components", "", "| Package | Version | Licence |", "|---|---|---|");
 for (const p of packages) out.push(`| ${p.name} | ${p.version} | ${p.license} |`);
 out.push("", "## Licence texts", "");

@@ -83,8 +83,8 @@ try {
         Assert-That (@($names | Where-Object { $_ -like 'staticwebassets/assets/*.js' }).Count -ge 1) 'has no UI script.'
         Assert-That (@($names | Where-Object { $_ -like 'staticwebassets/assets/*.woff2' }).Count -ge 1) 'has no bundled font.'
         Assert-That ($names -contains 'THIRD-PARTY-NOTICES.md') 'has no THIRD-PARTY-NOTICES.md.'
-        foreach ($f in 'licenses/OFL-chakra-petch.txt', 'licenses/OFL-jetbrains-mono.txt') { Assert-That ($names -contains $f) "has no $f." }
-        $ofl = ConvertTo-Text (Read-Entry $zip "licenses/OFL-chakra-petch.txt")
+        foreach ($f in 'licenses/OFL-ibm-plex-sans.txt', 'licenses/OFL-jetbrains-mono.txt') { Assert-That ($names -contains $f) "has no $f." }
+        $ofl = ConvertTo-Text (Read-Entry $zip "licenses/OFL-ibm-plex-sans.txt")
         Assert-That ($ofl -match 'SIL OPEN FONT LICENSE Version 1\.1') 'the font licence text is not the OFL 1.1.'
         Assert-That (@($names | Where-Object { $_ -like 'content/*' -or $_ -like 'contentFiles/*' }).Count -eq 0) 'ships the UI as plain content files instead of static web assets.'
     }

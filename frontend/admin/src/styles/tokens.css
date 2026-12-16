@@ -5,7 +5,7 @@
 
 :root {
   /* ── Primitive: hue knob for white-label accent ── */
-  --accent-h: 166;
+  --accent-h: 275; /* violet; was 166 (teal) until 2026-12-17, see REFERENCE_ANALYSIS.md "Foundation changes" */
 
   /* Primitive: neutral (cool slate) */
   --n-0:#ffffff; --n-50:#f3f5f7; --n-100:#e7ebef; --n-200:#d3dae1; --n-300:#b3bec9; --n-400:#8e9ba8;
@@ -28,7 +28,7 @@
   --pink-400:#ee7ab0;  --pink-600:#b8387a;
 
   /* Primitive: typography */
-  --font-sans: "Chakra Petch", ui-sans-serif, system-ui, "Segoe UI", "Noto Sans", "Noto Sans Arabic", sans-serif;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", "Noto Sans", "Noto Sans Arabic", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --fs-2xs:11px; --fs-xs:12px; --fs-sm:13px; --fs-md:14px; --fs-lg:16px; --fs-xl:18px; --fs-2xl:22px; --fs-3xl:28px; --fs-4xl:34px;
   --fw-regular:400; --fw-medium:500; --fw-semibold:600; --fw-bold:700;
@@ -44,7 +44,7 @@
   --border-thin:1px; --border-thick:2px;
   --size-control-xs:24px; --size-control-sm:28px; --size-control-md:36px; --size-control-lg:44px;
   --icon-xs:14px; --icon-sm:16px; --icon-md:18px; --icon-lg:20px; --icon-xl:24px;
-  --frame-len:10px; --frame-w:2px;
+  --frame-len:10px; --frame-w:1px;
 
   /* Primitive: motion */
   --dur-fast:120ms; --dur-base:180ms; --dur-slow:260ms;

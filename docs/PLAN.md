@@ -34,7 +34,7 @@ Board: https://github.com/orgs/AtyaLibraries/projects/7
 - **Shape:** each module is its own library project; `samples/Atya.Admin.DemoHost` uses them. NuGet/npm packaging only in Step 7.
 - **Auth:** ASP.NET Core Identity owned by the platform, cookie login. First admin comes from configuration; no default password.
 - **Database:** PostgreSQL, **one schema per module that owns tables** (`identity`, `settings`, ...). Users and Roles modules change data only through Identity APIs. Migrations auto-apply in Development only; Production gets a reviewed script.
-- **UI:** React + TypeScript + Vite, styled only with the **Arcline** design system tokens (`DesignSystem/design-system/tokens/tokens.css` is the source of truth; synced one way). Plain CSS on `var(--token)`, Radix primitives for accessible overlays, `lucide-react` icons, bundled Chakra Petch / JetBrains Mono fonts.
+- **UI:** React + TypeScript + Vite, styled only with the **Arcline** design system tokens (`DesignSystem/design-system/tokens/tokens.css` is the source of truth; synced one way). Plain CSS on `var(--token)`, Radix primitives for accessible overlays, `lucide-react` icons, bundled IBM Plex Sans / JetBrains Mono fonts.
 - **Target:** `net10.0` (LTS). Package line stays on 10.x (EF Core / Npgsql 11 require net11).
 - **Reuse Atya packages:** Web.HealthChecks, Results, ProblemDetails, Validation, Pagination, BackgroundServices.
 - **MVP modules:** Users + roles/permissions, Settings. Later: audit log, dashboard, notifications.

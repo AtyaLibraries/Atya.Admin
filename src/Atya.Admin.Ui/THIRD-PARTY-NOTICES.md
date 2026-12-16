@@ -2,7 +2,7 @@
 
 `Atya.Admin.Ui` bundles the admin UI built from `frontend/admin`. The bundle contains the open source components below. Their licence texts follow.
 
-The fonts **Chakra Petch** and **JetBrains Mono** (npm packages `@fontsource/chakra-petch` and `@fontsource/jetbrains-mono`) are licensed under the **SIL Open Font License 1.1**. The full texts, with the copyright lines of the font authors, are in the `licenses` folder of this package.
+The fonts **IBM Plex Sans** and **JetBrains Mono** (npm packages `@fontsource/ibm-plex-sans` and `@fontsource/jetbrains-mono`) are licensed under the **SIL Open Font License 1.1**. The full texts, with the copyright lines of the font authors, are in the `licenses` folder of this package.
 
 ## Components
 
@@ -19,7 +19,7 @@ The fonts **Chakra Petch** and **JetBrains Mono** (npm packages `@fontsource/cha
 | @codemirror/state | 6.7.6 | MIT |
 | @codemirror/streamparser | 6.0.0 | MIT |
 | @codemirror/view | 6.44.2 | MIT |
-| @fontsource/chakra-petch | 5.3.0 | OFL-1.1 |
+| @fontsource/ibm-plex-sans | 5.3.1 | OFL-1.1 |
 | @fontsource/jetbrains-mono | 5.3.0 | OFL-1.1 |
 | @lezer/common | 1.5.7 | MIT |
 | @lezer/css | 1.3.9 | MIT |

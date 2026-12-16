@@ -9,7 +9,7 @@ First release on nuget.org.
 ### Added
 
 - **Core (`Atya.Admin.AspNetCore`)**: `AddAtyaAdmin()` / `MapAtyaAdmin()`, ASP.NET Core Identity sign-in with two-factor authentication, sessions, password and account emails, roles and permissions, the module system, pages declared in C#, list endpoints, user lookup, security headers, forwarded headers, Data Protection keys in PostgreSQL, health checks and the `atya-admin sql` command that writes idempotent SQL per schema.
-- **`Atya.Admin.Ui`**: the React admin UI (Arcline design) as static web assets under `/admin`.
+- **`Atya.Admin.Ui`**: the React admin UI (Arcline design: violet accent, IBM Plex Sans) as static web assets under `/admin`.
 - **Modules**: `Users`, `Access` (roles and the permission matrix), `Settings` (typed settings with history), `Audit` (append-only log with retention), `Email` (SMTP queue, delivery log, templates, retention) and `SystemInfo`. Each module owns its PostgreSQL schema.
 - Symbol packages (`.snupkg`) with SourceLink, XML documentation, a README, the MIT licence and the icon in every package; the font and npm licence texts in `Atya.Admin.Ui` (`THIRD-PARTY-NOTICES.md`, `licenses/`).
 
