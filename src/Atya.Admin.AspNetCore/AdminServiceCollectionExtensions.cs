@@ -156,8 +156,8 @@ public static class AdminServiceCollectionExtensions
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
 
                 // Invitation, password reset and email confirmation links each have their own token provider, so their lifetimes differ.
-                options.Tokens.PasswordResetTokenProvider = PasswordResetTokenProvider.Name;
-                options.Tokens.EmailConfirmationTokenProvider = EmailConfirmationTokenProvider.Name;
+                options.Tokens.PasswordResetTokenProvider = PasswordResetTokenProvider.ProviderName;
+                options.Tokens.EmailConfirmationTokenProvider = EmailConfirmationTokenProvider.ProviderName;
 
                 // Schema version 3 adds the passkey table (migration AddPasskeys).
                 options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;
@@ -167,9 +167,7 @@ public static class AdminServiceCollectionExtensions
             .AddEntityFrameworkStores<AdminIdentityDbContext>()
             .AddSignInManager<AdminSignInManager>()
             .AddDefaultTokenProviders()
-            .AddTokenProvider<InvitationTokenProvider>(InvitationTokenProvider.Name)
-            .AddTokenProvider<PasswordResetTokenProvider>(PasswordResetTokenProvider.Name)
-            .AddTokenProvider<EmailConfirmationTokenProvider>(EmailConfirmationTokenProvider.Name);
+            .AddAdminLinkTokenProviders();
 
         // The framework's passkey handler, with the relying party's display name set to "Atya Admin".
         services.AddScoped<IPasskeyHandler<AdminUser>>(provider => new AdminPasskeyHandler(new PasskeyHandler<AdminUser>(

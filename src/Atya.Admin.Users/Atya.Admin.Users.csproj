@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>Atya.Admin.Users</RootNamespace>
     <Description>Users module of the Atya Admin platform: list, create, edit, disable and reset passwords of admin users.</Description>
+    <PackageTags>admin;aspnetcore;identity;users;admin-panel</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

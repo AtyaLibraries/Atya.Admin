@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>Atya.Admin.Settings</RootNamespace>
     <Description>Settings module of the Atya Admin platform: typed settings that modules declare and administrators change, with history. Owns the settings database schema.</Description>
+    <PackageTags>admin;aspnetcore;settings;postgresql;admin-panel</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

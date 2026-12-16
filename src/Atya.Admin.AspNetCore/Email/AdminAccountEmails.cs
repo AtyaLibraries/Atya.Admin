@@ -137,7 +137,7 @@ internal sealed partial class AdminAccountEmails(
     public async ValueTask SendInvitationAsync(AdminUser user, string inviterName, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
-        string token = await users.GenerateUserTokenAsync(user, InvitationTokenProvider.Name, AdminTokenPurposes.Invitation).ConfigureAwait(false);
+        string token = await users.GenerateUserTokenAsync(user, InvitationTokenProvider.ProviderName, AdminTokenPurposes.Invitation).ConfigureAwait(false);
         TimeSpan lifetime = TimeSpan.FromHours(Math.Max(1, options.Value.Security.InvitationLifetimeHours));
         await SendAsync(
             PlatformEmailTemplates.Invitation,
@@ -176,7 +176,7 @@ internal sealed partial class AdminAccountEmails(
     public async ValueTask SendVerificationAsync(AdminUser user, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
-        string token = await users.GenerateUserTokenAsync(user, EmailConfirmationTokenProvider.Name, AdminTokenPurposes.EmailConfirmation(user)).ConfigureAwait(false);
+        string token = await users.GenerateUserTokenAsync(user, EmailConfirmationTokenProvider.ProviderName, AdminTokenPurposes.EmailConfirmation(user)).ConfigureAwait(false);
         TimeSpan lifetime = TimeSpan.FromHours(Math.Max(1, options.Value.Security.EmailConfirmationLifetimeHours));
         await SendAsync(
             PlatformEmailTemplates.EmailVerification,

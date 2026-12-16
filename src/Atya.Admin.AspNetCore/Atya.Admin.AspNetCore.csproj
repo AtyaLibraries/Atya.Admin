@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>Atya.Admin</RootNamespace>
     <Description>Core runtime of the Atya Admin platform for ASP.NET Core.</Description>
+    <PackageTags>admin;aspnetcore;identity;postgresql;efcore;admin-panel</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -21,6 +22,7 @@
   <ItemGroup>
     <!-- The 1,000 most common passwords (SecLists, MIT); see AdminPasswordValidator. -->
     <EmbeddedResource Include="Identity\common-passwords.txt" LogicalName="common-passwords.txt" />
+    <None Include="THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
   <ItemGroup>

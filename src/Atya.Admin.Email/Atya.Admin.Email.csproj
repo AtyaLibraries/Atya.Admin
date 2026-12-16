@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>Atya.Admin.Email</RootNamespace>
     <Description>Email module of the Atya Admin platform: sends admin emails over SMTP (MailKit) with a retrying background queue, a delivery log, the Email page API and retention. Owns the email database schema.</Description>
+    <PackageTags>admin;aspnetcore;email;smtp;mailkit;postgresql;admin-panel</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
