@@ -14,6 +14,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Docker Hub rejects the runners' built-in login at times and then rate-limits anonymous pulls (429). CI therefore takes
+# PostgreSQL from Google's Docker Hub mirror (mirror.gcr.io) and tags it under its Docker Hub name, so Testcontainers finds
+# it locally. Ryuk (the Testcontainers clean-up helper, also on Docker Hub) is not needed: runners are thrown away.
+env:
+  TESTCONTAINERS_RYUK_DISABLED: "true"
+
 jobs:
   build-test:
     runs-on: ubuntu-latest
@@ -47,6 +53,11 @@ jobs:
 
       - name: Build
         run: dotnet build Atya.Admin.slnx -c Release --no-restore
+
+      - name: Pull PostgreSQL from the Docker Hub mirror
+        run: |
+          docker pull mirror.gcr.io/library/postgres:19-alpine
+          docker tag mirror.gcr.io/library/postgres:19-alpine postgres:19-alpine
 
       # Integration tests start PostgreSQL in Docker (available on ubuntu-latest).
       # The browser tests (tests/Atya.Admin.E2E) run in the e2e job.
@@ -96,6 +107,11 @@ jobs:
         shell: pwsh
         run: pwsh tests/Atya.Admin.E2E/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
 
+      - name: Pull PostgreSQL from the Docker Hub mirror
+        run: |
+          docker pull mirror.gcr.io/library/postgres:19-alpine
+          docker tag mirror.gcr.io/library/postgres:19-alpine postgres:19-alpine
+
       - name: Run browser tests
         run: dotnet test --project tests/Atya.Admin.E2E -c Release --no-build
 
@@ -115,7 +131,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:17
+        image: mirror.gcr.io/library/postgres:17
         env:
           POSTGRES_USER: proof
           POSTGRES_PASSWORD: proof-ci-only
@@ -172,6 +188,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+
+      - name: Pull PostgreSQL from the Docker Hub mirror
+        run: |
+          docker pull mirror.gcr.io/library/postgres:17
+          docker tag mirror.gcr.io/library/postgres:17 postgres:17
 
       # Packs, restores, builds and runs the tests (PostgreSQL in Docker).
       - name: Build and test the pilot
