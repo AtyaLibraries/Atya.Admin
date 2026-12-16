@@ -31,6 +31,7 @@ function Read-Entry($zip, [string]$name) {
     try { $stream.CopyTo($ms) } finally { $stream.Dispose() }
     return , $ms.ToArray()
 }
+function ConvertTo-Text([byte[]]$bytes) { [System.Text.Encoding]::UTF8.GetString($bytes).TrimStart([char]0xFEFF) }
 function Assert-That([bool]$condition, [string]$message) { if (-not $condition) { throw "$([IO.Path]::GetFileName($Nupkg)): $message" } }
 
 $repositoryUrlPattern = '^https://github\.com/AtyaLibraries/Atya\.Admin(\.git)?/?$'
@@ -41,7 +42,7 @@ try {
     $names = @($zip.Entries | ForEach-Object { $_.FullName })
     $nuspecName = $names | Where-Object { $_ -like '*.nuspec' -and $_ -notlike '*/*' } | Select-Object -First 1
     Assert-That ($null -ne $nuspecName) 'has no nuspec.'
-    [xml]$nuspec = [System.Text.Encoding]::UTF8.GetString((Read-Entry $zip $nuspecName))
+    [xml]$nuspec = (ConvertTo-Text (Read-Entry $zip $nuspecName))
     $ns = [System.Xml.XmlNamespaceManager]::new($nuspec.NameTable)
     $ns.AddNamespace('n', $nuspec.DocumentElement.NamespaceURI)
     $meta = $nuspec.SelectSingleNode('/n:package/n:metadata', $ns)
@@ -83,7 +84,7 @@ try {
         Assert-That (@($names | Where-Object { $_ -like 'staticwebassets/assets/*.woff2' }).Count -ge 1) 'has no bundled font.'
         Assert-That ($names -contains 'THIRD-PARTY-NOTICES.md') 'has no THIRD-PARTY-NOTICES.md.'
         foreach ($f in 'licenses/OFL-chakra-petch.txt', 'licenses/OFL-jetbrains-mono.txt') { Assert-That ($names -contains $f) "has no $f." }
-        $ofl = [System.Text.Encoding]::UTF8.GetString((Read-Entry $zip 'licenses/OFL-chakra-petch.txt'))
+        $ofl = ConvertTo-Text (Read-Entry $zip "licenses/OFL-chakra-petch.txt")
         Assert-That ($ofl -match 'SIL OPEN FONT LICENSE Version 1\.1') 'the font licence text is not the OFL 1.1.'
         Assert-That (@($names | Where-Object { $_ -like 'content/*' -or $_ -like 'contentFiles/*' }).Count -eq 0) 'ships the UI as plain content files instead of static web assets.'
     }
@@ -100,7 +101,7 @@ try {
     $pdbName = "lib/net10.0/$id.pdb"
     Assert-That ($snames -contains $pdbName) "the .snupkg has no $pdbName."
     $snuspecName = $snames | Where-Object { $_ -like '*.nuspec' -and $_ -notlike '*/*' } | Select-Object -First 1
-    [xml]$snuspec = [System.Text.Encoding]::UTF8.GetString((Read-Entry $sz $snuspecName))
+    [xml]$snuspec = (ConvertTo-Text (Read-Entry $sz $snuspecName))
     $sns = [System.Xml.XmlNamespaceManager]::new($snuspec.NameTable)
     $sns.AddNamespace('n', $snuspec.DocumentElement.NamespaceURI)
     Assert-That ($snuspec.SelectNodes('//n:packageType[@name="SymbolsPackage"]', $sns).Count -eq 1) 'the .snupkg is not typed SymbolsPackage.'
