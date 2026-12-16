@@ -20,4 +20,4 @@ The quick start (a new app in a few minutes), configuration, production setup an
 
 ## License
 
-MIT. The bundled fonts (Chakra Petch, JetBrains Mono) are under the SIL Open Font License 1.1; see `THIRD-PARTY-NOTICES.md` and the `licenses` folder in the package.
+MIT. The bundled fonts (IBM Plex Sans, JetBrains Mono) are under the SIL Open Font License 1.1; see `THIRD-PARTY-NOTICES.md` and the `licenses` folder in the package.
