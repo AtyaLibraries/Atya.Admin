@@ -2,6 +2,12 @@
 
 All eight packages (`Atya.Admin.AspNetCore`, `.Ui`, `.Users`, `.Access`, `.Settings`, `.Audit`, `.Email`, `.SystemInfo`) share one version. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/). While the version is `0.x`, the API can still change between releases.
 
+## [Unreleased]
+
+### Fixed
+
+- Sessions that signed in within the same second are now listed most recent first.
+
 ## [0.1.0-preview.1] - 2026-12-25
 
 First release on nuget.org.
