@@ -2,7 +2,7 @@
 
 Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture proposal (private artifact).
 
-## Status (2026-12-10) — MVP and phase 2 complete (Steps 0–10); phase 3 in progress (Steps 11–15)
+## Status (2026-12-25) — MVP, phase 2 and phase 3 complete (Steps 0–15)
 
 | Step | Status | Notes |
 |---|---|---|
@@ -22,14 +22,14 @@ Agreed with the owner on 2026-11-27. Background research: Stage 1 architecture p
 | 12. Your own admin pages | Done | #75 (#79 backend, #80 UI; design docs/design/step-12-own-admin-pages.md, contract docs/steps/step-12-declared-pages.md); merged, CI green: build-test 578, e2e 43, fresh-app-proof; owner verified |
 | 13. Production setup | Done | #76 (#81 keys, proxies, warnings, guide; #82 several servers; contract docs/steps/step-13-production.md; guide docs/deployment.md); merged, CI green: build-test 622, e2e 44, fresh-app-proof; owner verified |
 | 14. Pilot app | Done | #77 (#83 help desk pilot and findings, contract docs/steps/step-14-pilot.md; #84 #85 the 19 fixes, contract docs/steps/step-14-fixes.md; findings docs/pilot-findings.md; later #86 #87 #88); merged, CI green: build-test, e2e, fresh-app-proof, pilot 16/16; owner verified |
-| 15. Publish packages and template | Not started | #78; needs Steps 12–14 and the owner's approval |
+| 15. Publish packages and template | Done | #78 (#89–#93; plan and result docs/steps/step-15-publish.md); eight packages and `Atya.Templates.Admin` on nuget.org at `0.1.0-preview.1`; a new app from the template and the pilot (16/16) both build and pass their tests from nuget.org only |
 
 Board: https://github.com/orgs/AtyaLibraries/projects/7
 
 ## Decisions
 
 - **New projects only.** No integration into existing applications.
-- **No `dotnet new` template** until Atya roadmap items ATYA-075 and ATYA-153 are done.
+- **`dotnet new` template** only after Atya roadmap items ATYA-075 and ATYA-153 (both done; template published 2026-12-25).
 - **Name:** `Atya.Admin`; packages `Atya.Admin.*`.
 - **Shape:** each module is its own library project; `samples/Atya.Admin.DemoHost` uses them. NuGet/npm packaging only in Step 7.
 - **Auth:** ASP.NET Core Identity owned by the platform, cookie login. First admin comes from configuration; no default password.
