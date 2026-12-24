@@ -2,7 +2,7 @@
 
 A modular admin platform for new ASP.NET Core 10 applications: React admin UI (Arcline design system), ASP.NET Core Identity login, PostgreSQL with one schema per module.
 
-> Status: **MVP complete (Steps 0–7); Steps 8 (email), 9 (active sessions), 10 (custom profile fields), 11 (dashboard and security report), 12 (pages declared in C#), 13 (production setup) and 14 (pilot app and its fixes) done. Step 15 (publish packages and template) in progress.** Plan: [docs/PLAN.md](docs/PLAN.md) · Board: [Atya.Admin project](https://github.com/orgs/AtyaLibraries/projects/7)
+> Status: **MVP complete (Steps 0–7); Steps 8 (email), 9 (active sessions), 10 (custom profile fields), 11 (dashboard and security report), 12 (pages declared in C#), 13 (production setup), 14 (pilot app and its fixes) and 15 (packages and template on nuget.org) done.** Plan: [docs/PLAN.md](docs/PLAN.md) · Board: [Atya.Admin project](https://github.com/orgs/AtyaLibraries/projects/7)
 
 ## Repository layout
 
@@ -59,6 +59,15 @@ Requirements: .NET 10 SDK, Node 24, a PostgreSQL database. Docker is needed only
 Health probes: `/health`, `/health/live`, `/health/ready`. In Development, <http://localhost:5180/> shows the database status.
 
 ## Install
+
+For a new app, start from the template:
+
+```powershell
+dotnet new install Atya.Templates.Admin::0.1.0-preview.1
+dotnet new atya-admin -n MyApp
+```
+
+The generated `README.md` says what to do next. The template's source is [Atya.Templates.Admin](https://github.com/AtyaLibraries/Atya.Templates.Admin). To add the packages yourself instead:
 
 The eight packages are on [nuget.org](https://www.nuget.org/packages?q=Atya.Admin) as **prerelease** versions (`0.1.0-preview.1` is the first), so add `--prerelease` or pick the version:
 

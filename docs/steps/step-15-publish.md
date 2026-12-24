@@ -1,7 +1,11 @@
 # Step 15 — Publish packages and `dotnet new` template: plan
 
-Status: **Proposed. Waiting for the owner's decisions.** Nothing is published until the owner approves each production run.
-Change this file only through the coordinator.
+Status: **Done (2026-12-25).** The owner approved the plan as recommended. The text below is the original plan; this is what turned out differently:
+
+- **No approval step.** The publisher's `production` environment has no required reviewers, so starting a run publishes. The owner chose to publish without adding one.
+- **The publisher ignored `global.json`** and built with the newest SDK on the runner. `Atya.Admin.Audit` failed on a .NET 11 analyzer rule (CA2026). Fixed in AtyaLibraries/publisher#26. `AspNetCore`, `Ui`, `Users`, `Access` and `Settings` were published before the fix, so newer build tools built them, for `net10.0` as intended.
+- **The pilot keeps building from local packages in CI**, because it tests the current source. It was also built and tested once from nuget.org only: 16 of 16 tests passed.
+- **D4:** violet accent, IBM Plex Sans and thinner brackets.
 
 **Goal:** the eight Atya.Admin packages are on nuget.org. A new app can be created with `dotnet new atya-admin` and runs.
 

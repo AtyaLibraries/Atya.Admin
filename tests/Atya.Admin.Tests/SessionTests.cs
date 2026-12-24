@@ -312,6 +312,26 @@ public sealed class SessionTests(PostgresFixture postgres)
     // ---- last_seen_at, idle, expired ---------------------------------------------------------------------------
 
     [Fact]
+    public async Task Sessions_signed_in_within_the_same_second_are_listed_most_recent_first()
+    {
+        var clock = new TestClock();
+        (DemoHostFactory factory, string _) = await CreateHostAsync(clock: clock);
+        await using DemoHostFactory host = factory;
+        var ids = new List<Guid>();
+        List<AdminSessionResponse> list = [];
+        for (int i = 0; i < 4; i++)
+        {
+            using HttpClient client = await SignInAsync(factory, AdminEmail);
+            list = (await client.GetFromJsonAsync<List<AdminSessionResponse>>(Sessions, Ct))!;
+            ids.Add(list.Single(s => s.IsCurrent).Id);
+            clock.Advance(TimeSpan.FromMilliseconds(100));
+        }
+
+        ids.Reverse();
+        list.Select(s => s.Id).Should().Equal(ids);
+    }
+
+    [Fact]
     public async Task Last_seen_is_written_at_most_once_a_minute()
     {
         var clock = new TestClock();

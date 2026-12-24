@@ -102,7 +102,8 @@ internal sealed class AdminSessionStore(AdminIdentityDbContext db, TimeProvider 
             Id = Guid.NewGuid(),
             UserId = user.Id,
             CreatedAt = signedInAt,
-            LastSeenAt = signedInAt,
+            // Not signedInAt: that is cut to whole seconds, which leaves sign-ins of the same second in no defined order.
+            LastSeenAt = time.GetUtcNow(),
             ExpiresAt = signedInAt.AddHours(Math.Max(1, Security.AbsoluteSessionHours)),
             SecurityStamp = user.SecurityStamp ?? string.Empty,
             Ip = ip is null ? null : Truncate(ip, MaxIpLength),

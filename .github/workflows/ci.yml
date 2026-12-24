@@ -235,6 +235,7 @@ jobs:
         shell: pwsh
         run: |
           foreach ($package in 'AspNetCore', 'Ui', 'Users', 'Access', 'Settings', 'Audit', 'Email', 'SystemInfo') {
-            ./scripts/publisher-dry-run.ps1 -Package "Atya.Admin.$package" | Out-Null
+            # A version that is never released: the tag of a released one points at its own commit, not at this one.
+            ./scripts/publisher-dry-run.ps1 -Package "Atya.Admin.$package" -Tag "Atya.Admin.$package/v0.0.0-ci.$env:GITHUB_RUN_NUMBER" | Out-Null
             if (-not $?) { throw "The release build of Atya.Admin.$package failed." }
           }
