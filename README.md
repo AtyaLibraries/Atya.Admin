@@ -70,6 +70,7 @@ dotnet add package Atya.Admin.Access --prerelease       #   Access, Settings, Au
 ```
 
 Use the **same version for every `Atya.Admin.*` package** in an app. The packages have symbol packages (`.snupkg`) with SourceLink, so you can step into their source in the debugger. Each package page lists its dependencies; the other Atya packages they use (`Atya.Data.Pagination`, `Atya.Errors.Validation`, `Atya.Web.HealthChecks`) come from nuget.org too. Until a version is released, or to try a change, build the packages into a local feed (see [Packages](#packages)). Changes are in the [changelog](CHANGELOG.md).
+
 ## Quick start for a new project
 
 Create a new ASP.NET Core 10 web app and add the packages (all on one version; see [Install](#install)):
@@ -179,7 +180,7 @@ Packages land in `artifacts/packages`; add that folder as a NuGet source (`dotne
 
 ### Releasing
 
-Maintainers only. A release is **one run of the central publisher per package** (`AtyaLibraries/publisher`, `publish.yml`): it builds the package from a tag of this repository, waits for the owner's approval in the `production` environment, then pushes it to nuget.org. Pushing a tag publishes nothing. The publisher only accepts packages its policy lists, from a public repository.
+Maintainers only. A release is **one run of the central publisher per package** (`AtyaLibraries/publisher`, `publish.yml`): it builds the package from a tag of this repository, checks it and pushes it to nuget.org. **Starting a run publishes**: the `production` environment has no approval step, and a published version cannot be replaced. Pushing a tag publishes nothing. The publisher only accepts packages its policy lists, from a public repository.
 
 1. `main` is green (CI includes `release-pack`, which builds all eight packages like the publisher and checks them). The version is the default in `src/Directory.Build.props` (`Version`): change it only to start a new release, in a pull request, and update `CHANGELOG.md`. All eight packages share it.
 2. Rehearse locally, from a clean clone of what is committed (about 30 seconds each; `Atya.Admin.Ui` builds the UI with npm, so Node 24 is needed):
